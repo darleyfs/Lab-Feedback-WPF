@@ -105,11 +105,12 @@ namespace Lab_Feedback_WPF.ViewModels
 
         // ─── Public API ───────────────────────────────────────────────────────
 
-        public void LoadResults(LabResults? results, Student? student = null, bool isUntested = false)
+        public void LoadResults(LabResults? results, Student? student = null, bool isUntested = false,
+            IReadOnlyList<string>? violationNames = null)
         {
             _student = student;
             _lastAutoRemarks = string.Empty;
-            _sheet.Load(results, isUntested);
+            _sheet.Load(results, isUntested, violationNames);
             ResetDeductions();
 
             StudentName = student?.FirstName ?? string.Empty;

@@ -143,6 +143,24 @@ public class FeedbackSheetTests
     }
 
     [TestMethod]
+    public void DefaultRemarks_PolicyZeroListsTheViolationsFound()
+    {
+        var sheet = new FeedbackSheet();
+        sheet.Load(new LabResults(), violationNames: new[] { "the <code>const</code> keyword", "C++ references", "iterators" });
+
+        Tick(sheet, "Violates external resource policy");
+
+        StringAssert.StartsWith(sheet.DefaultRemarks("Ada"),
+            "<p>Unfortunately, this assignment contains the <code>const</code> keyword, C++ references, and " +
+            "iterators, which the External Research Use Policy outlines as not being usable within the course.");
+
+        sheet.Load(new LabResults(), violationNames: new[] { "C++ references" });
+        Tick(sheet, "Violates external resource policy");
+        StringAssert.StartsWith(sheet.DefaultRemarks("Ada"),
+            "<p>Unfortunately, this assignment contains C++ references, which the External");
+    }
+
+    [TestMethod]
     public void DefaultRemarks_UntestedSubmissionAddressesTheStudent()
     {
         var sheet = Loaded();
