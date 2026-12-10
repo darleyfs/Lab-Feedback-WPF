@@ -15,7 +15,16 @@ namespace Lab_Feedback_WPF.Models
         public List<TestResult> Results { get; set; } = new();
 
         [JsonPropertyName("deductions")]
-        public List<object> Deductions { get; set; } = new();
+        public List<AutograderDeduction> Deductions { get; set; } = new();
+    }
+
+    public class AutograderDeduction
+    {
+        [JsonPropertyName("title")]
+        public string Title { get; set; } = string.Empty;
+
+        [JsonPropertyName("penalty")]
+        public float Penalty { get; set; }
     }
 
     public class TestResult

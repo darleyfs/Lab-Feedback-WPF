@@ -92,6 +92,56 @@ public class FeedbackSheetTests
         Assert.AreEqual(8f, sheet.FinalGrade);
     }
 
+    // The deductions LabTester's Results.h writes, in its exact JSON shape.
+    private static LabResults FromLabTester(params string[] titles) =>
+        System.Text.Json.JsonSerializer.Deserialize<LabResults>(
+            "{\"name\": \"Lab 3\", \"results\": [{\"name\": \"Add\", \"pointsTotal\": 10, \"pointsReceived\": 10}], " +
+            "\"deductions\": [" + string.Join(", ", titles.Select(t => $"{{\"title\": \"{t}\", \"penalty\": 10}}")) + "]}")!;
+
+    private static string[] Ticked(FeedbackSheet sheet) =>
+        sheet.Deductions.Where(d => d.IsApplied).Select(d => d.Label).ToArray();
+
+    [TestMethod]
+    public void Load_TicksDeductionsTheAutograderFound()
+    {
+        var sheet = new FeedbackSheet();
+
+        sheet.Load(FromLabTester(
+            "No method may not contain multiple return statements.",
+            "All methods must contain description comments.",
+            "Late"));
+
+        CollectionAssert.AreEqual(new[] { "Method has multiple returns", "Method lacks descriptive comments" }, Ticked(sheet));
+        Assert.AreEqual(0f, sheet.FinalGrade);
+    }
+
+    [TestMethod]
+    public void Load_TicksPolicyZeroForAnyBannedFeature()
+    {
+        foreach (var title in new[]
+        {
+            "C++ pointers cannot be used in PG1. Please review the External Resource Policy.",
+            "The const keyword cannot be used in PG1. Please review the External Resource Policy.",
+            "C++ references cannot be used in PG1. Please review the External Resource Policy."
+        })
+        {
+            var sheet = new FeedbackSheet();
+            sheet.Load(FromLabTester(title, title));
+
+            CollectionAssert.AreEqual(new[] { "Violates external resource policy" }, Ticked(sheet), title);
+        }
+    }
+
+    [TestMethod]
+    public void Load_UntestedSubmission_TicksOnlyUntested()
+    {
+        var sheet = new FeedbackSheet();
+
+        sheet.Load(FromLabTester("No method may not contain multiple return statements."), isUntested: true);
+
+        CollectionAssert.AreEqual(new[] { "Untested submission" }, Ticked(sheet));
+    }
+
     [TestMethod]
     public void Band_UsesFullCloseLowThresholds()
     {
