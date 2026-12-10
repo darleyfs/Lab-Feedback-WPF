@@ -23,9 +23,24 @@ namespace Lab_Feedback_WPF.Models
 
         public IReadOnlyList<Deduction> Deductions { get; } = new[]
         {
-            new Deduction("Method has multiple returns",        10f),
-            new Deduction("Method lacks descriptive comments",  10f),
-            new Deduction("Violates external resource policy",   0f, isAutoZero: true),
+            // The titles are fixed in the LabTester DLLs already shipped in student projects (LabTester/Results.h).
+            new Deduction("Method has multiple returns",        10f)
+            {
+                AutograderTitles = ["No method may not contain multiple return statements."]
+            },
+            new Deduction("Method lacks descriptive comments",  10f)
+            {
+                AutograderTitles = ["All methods must contain description comments."]
+            },
+            new Deduction("Violates external resource policy",   0f, isAutoZero: true)
+            {
+                AutograderTitles =
+                [
+                    "C++ pointers cannot be used in PG1. Please review the External Resource Policy.",
+                    "The const keyword cannot be used in PG1. Please review the External Resource Policy.",
+                    "C++ references cannot be used in PG1. Please review the External Resource Policy."
+                ]
+            },
             new Deduction("Bad submission",                      0f, isAutoZero: true, resubmitRemarks:
                 "<p>Hey {firstName},</p>\n\n" +
                 "<p>It looks like the project wasn't submitted correctly. Please send the full project, " +
@@ -57,8 +72,8 @@ namespace Lab_Feedback_WPF.Models
         public IReadOnlyList<TestResult> Rows => _results?.Results ?? (IReadOnlyList<TestResult>)Array.Empty<TestResult>();
 
         /// <summary>
-        /// Starts a new submission: points come from the autograder and no deductions are ticked,
-        /// except Untested submission when <paramref name="isUntested"/>. <paramref name="violationNames"/>
+        /// Starts a new submission: points and ticked deductions come from the autograder, except that an
+        /// untested submission (<paramref name="isUntested"/>) ticks only Untested submission. <paramref name="violationNames"/>
         /// name (in HTML) the banned terms found in the code, for the remarks if the grader applies the policy zero.
         /// </summary>
         public void Load(LabResults? results, bool isUntested = false, IReadOnlyList<string>? violationNames = null)
@@ -69,8 +84,11 @@ namespace Lab_Feedback_WPF.Models
             foreach (var row in Rows)
                 row.GradedPoints = row.PointsReceived;
 
+            var found = results?.Deductions.Select(d => d.Title).ToHashSet() ?? new HashSet<string>();
             foreach (var deduction in Deductions)
-                deduction.IsApplied = isUntested && deduction.Label == UntestedLabel;
+                deduction.IsApplied = isUntested
+                    ? deduction.Label == UntestedLabel
+                    : deduction.AutograderTitles.Any(found.Contains);
         }
 
         public void Clear() => Load(null);
