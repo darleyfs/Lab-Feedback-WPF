@@ -19,6 +19,7 @@ namespace Lab_Feedback_WPF.Models
     public class FeedbackSheet
     {
         private LabResults? _results;
+        private IReadOnlyList<string> _violationNames = Array.Empty<string>();
 
         public IReadOnlyList<Deduction> Deductions { get; } = new[]
         {
@@ -57,11 +58,13 @@ namespace Lab_Feedback_WPF.Models
 
         /// <summary>
         /// Starts a new submission: points come from the autograder and no deductions are ticked,
-        /// except Untested submission when <paramref name="isUntested"/>.
+        /// except Untested submission when <paramref name="isUntested"/>. <paramref name="violationNames"/>
+        /// name (in HTML) the banned terms found in the code, for the remarks if the grader applies the policy zero.
         /// </summary>
-        public void Load(LabResults? results, bool isUntested = false)
+        public void Load(LabResults? results, bool isUntested = false, IReadOnlyList<string>? violationNames = null)
         {
             _results = results;
+            _violationNames = violationNames ?? Array.Empty<string>();
 
             foreach (var row in Rows)
                 row.GradedPoints = row.PointsReceived;
@@ -125,11 +128,7 @@ namespace Lab_Feedback_WPF.Models
                 return resubmit.ResubmitRemarks!.Replace("{firstName}", firstName);
 
             if (IsAutoZero)
-                return
-                    "<p>Unfortunately, this assignment contains the const keyword, C++ references, and " +
-                    "initializer lists. These are outlined as not being usable within the course within " +
-                    "the External Research Use Policy. As a result, you will receive a 0 for this assignment.</p>\n\n" +
-                    "<p>Doug</p>";
+                return PolicyRemarks();
 
             return Percentage switch
             {
@@ -138,6 +137,22 @@ namespace Lab_Feedback_WPF.Models
                 >= 70f => "<p>Good job on this assignment!</p>",
                 _ => "<p>Good work on this assignment!</p>"
             };
+        }
+
+        private string PolicyRemarks()
+        {
+            var terms = _violationNames;
+            var found = terms.Count switch
+            {
+                0 => "code that",
+                1 => $"{terms[0]}, which",
+                2 => $"{terms[0]} and {terms[1]}, which",
+                _ => $"{string.Join(", ", terms.SkipLast(1))}, and {terms[^1]}, which"
+            };
+            return $"<p>Unfortunately, this assignment contains {found} the External Research Use Policy " +
+                "outlines as not being usable within the course. " +
+                "As a result, you will receive a 0 for this assignment.</p>\n\n" +
+                "<p>Doug</p>";
         }
 
         // ─── Feedback HTML ────────────────────────────────────────────────────

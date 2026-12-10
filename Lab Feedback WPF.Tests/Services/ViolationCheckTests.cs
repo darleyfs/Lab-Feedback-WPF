@@ -25,6 +25,19 @@ public class ViolationCheckTests
     public void MultipleKeywordOccurrences_AllCounted() => Assert.AreEqual(2, Count("auto x = 0;\nauto y = 1;"));
 
     [TestMethod]
+    public void Terms_AreDistinctInOrderFound() =>
+        CollectionAssert.AreEqual(new[] { "auto", "&" }, CheckCode("auto x = 0;\nauto* p = &x;").Terms.ToList());
+
+    [TestMethod]
+    public void Describe_NamesEachTermForTheRemarks()
+    {
+        Assert.AreEqual("C++ references", ViolationCheck.Describe("&"));
+        Assert.AreEqual("the <code>const</code> keyword", ViolationCheck.Describe("const"));
+        Assert.AreEqual("the <code>resize()</code> method", ViolationCheck.Describe(CheckCode("v.resize(3);").Terms.Single()));
+        Assert.AreEqual("<code>&lt;x&gt;</code>", ViolationCheck.Describe("<x>"));
+    }
+
+    [TestMethod]
     public void MultipleDistinctTerms_AllCounted() => Assert.AreEqual(3, Count("try { } catch (...) { }")); // try, catch, (...)
 
     // -------------------------------------------------------------------------

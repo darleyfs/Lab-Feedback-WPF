@@ -274,13 +274,13 @@ namespace Lab_Feedback_WPF.ViewModels
                 }
             }
 
-            GradingVM.LoadResults(submission.Results ?? new LabResults(), _selectedStudent, submission.IsUntested);
-
             var studentCode = submission.StudentFiles
                 .Where(File.Exists)
                 .Select(f => KeyValuePair.Create(f, File.ReadAllText(f)))
                 .ToList();
             _violations = ViolationCheck.Check(studentCode);
+            GradingVM.LoadResults(submission.Results ?? new LabResults(), _selectedStudent, submission.IsUntested,
+                _violations.Terms.Select(ViolationCheck.Describe).ToList());
             _markers = _markerSet != null ? MarkerCheck.Check(studentCode, _markerSet) : ViolationReport.Empty;
             ShowViolations();
         }
