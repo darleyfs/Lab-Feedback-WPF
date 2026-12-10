@@ -54,8 +54,21 @@ namespace Lab_Feedback_WPF.Services
             {
                 var progress = createProgress?.Invoke();
                 var attempts = AttemptFolders(studentFolder).OrderBy(d => d).ToList();
-                foreach (var folder in attempts.Count > 0 ? attempts : new List<string> { studentFolder })
-                    await ExtractZipsAsync(folder, progress);
+                // Register every folder's operation before extracting any: the dialog closes itself
+                // once all the operations it knows about finish, which used to skip later attempts.
+                var jobs = (attempts.Count > 0 ? attempts : new List<string> { studentFolder })
+                    .Select(folder => (Folder: folder, Zips: Directory.GetFiles(folder, "*.zip")))
+                    .Where(job => job.Zips.Length > 0)
+                    .Select(job =>
+                    {
+                        var id = Guid.NewGuid().ToString();
+                        return (job.Folder, job.Zips, Id: id,
+                            Token: progress?.AddOperation(id, Path.GetFileName(job.Folder), job.Zips.Length));
+                    })
+                    .ToList();
+
+                foreach (var job in jobs)
+                    await ExtractZipsAsync(job.Folder, job.Zips, job.Id, job.Token, progress);
 
                 if (progress?.IsVisible == true)
                     progress.Close();
@@ -267,15 +280,10 @@ namespace Lab_Feedback_WPF.Services
 
         // ─── Zips ─────────────────────────────────────────────────────────────
 
-        /// <summary>Extracts and then deletes each zip directly in <paramref name="folder"/>.</summary>
-        private static async Task ExtractZipsAsync(string folder, IExtractionProgress? progress)
+        /// <summary>Extracts <paramref name="zipFiles"/> into <paramref name="folder"/>, then deletes them.</summary>
+        private static async Task ExtractZipsAsync(string folder, string[] zipFiles, string operationId,
+            ExtractionOperationToken? token, IExtractionProgress? progress)
         {
-            var zipFiles = Directory.GetFiles(folder, "*.zip");
-            if (zipFiles.Length == 0) return;
-
-            var operationId = Guid.NewGuid().ToString();
-            var token = progress?.AddOperation(operationId, Path.GetFileName(folder), zipFiles.Length);
-
             try
             {
                 for (var i = 0; i < zipFiles.Length; i++)
