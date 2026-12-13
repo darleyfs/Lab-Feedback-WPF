@@ -20,6 +20,14 @@ _Avoid_: using "test" for a Practical's rubric row
 What a student turned in for one assignment, after unzipping and keeping only the latest attempt.
 _Avoid_: project, upload, attempt
 
+**Attempt**:
+One upload of a student's work for an assignment. A student may upload several; only the latest attempt of each assignment becomes the submission.
+_Avoid_: upload, try, submission
+
+**Extraction**:
+Unzipping the zips of one attempt, or of the student's folder when there are no attempts. A grader can have several extractions running at once, for one student or several.
+_Avoid_: job, operation
+
 **Starter file**:
 A file from the course template that students don't write, such as `Utility.h` or `Console.cpp`. Starter files are hidden from the grader.
 _Avoid_: excluded file, template file
