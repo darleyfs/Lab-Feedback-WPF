@@ -74,7 +74,11 @@ namespace Lab_Feedback_WPF.Services
                     progress.Close();
             }
 
-            if (AttemptFolders(studentFolder).Any())
+            // An attempt still holding a zip wasn't fully unzipped (cancelled, dialog closed, or a bad zip).
+            // Leave every attempt alone until then: reducing now would let that older attempt win once
+            // it's unzipped later. Assignment discovery already picks the newest copy across attempts.
+            var attemptFolders = AttemptFolders(studentFolder).ToList();
+            if (attemptFolders.Count > 0 && attemptFolders.All(a => Directory.GetFiles(a, "*.zip").Length == 0))
                 KeepLatestAttempts(studentFolder);
 
             return FindAssignments(studentFolder);
