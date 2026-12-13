@@ -144,7 +144,7 @@ public class ExtractionsTests
         var a = _owner.PrepareAsync("A", "Ada");
         var b = _owner.PrepareAsync("B", "Bob");
         _unzip.Finish("A", Oct1);
-        var unfinished = _unzip.Tokens.Where((_, i) => i != 0).ToList();
+        var unfinished = _unzip.Tokens.Skip(1).ToList();
 
         _owner.CancelAll();
 
@@ -297,7 +297,7 @@ public class ExtractionsTests
                 foreach (ExtractionCard card in e.NewItems ?? Array.Empty<ExtractionCard>())
                     card.PropertyChanged += (_, p) =>
                     {
-                        if (p.PropertyName == nameof(ExtractionCard.CurrentFile) && card.CurrentFile.StartsWith("Done"))
+                        if (p.PropertyName == nameof(ExtractionCard.Current) && card.Current == card.TotalFiles)
                             owner.CancelAll();
                     };
             };
