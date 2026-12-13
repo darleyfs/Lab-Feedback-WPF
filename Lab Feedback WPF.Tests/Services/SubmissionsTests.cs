@@ -214,6 +214,19 @@ public class SubmissionsTests
         Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "comment.txt")));
     }
 
+    [TestMethod]
+    public async Task Prepare_FolderWhoseNameIsNotADate_IsNotAnAttempt()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "dated"));
+        Zip("submission_final/f.zip", ("Lab 9/Submission.cpp", "final"));
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsTrue(File.Exists(Path.Combine(_student, "submission_final", "f.zip")), "not unzipped, not deleted");
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+    }
+
     private string CreateFile(string relativePath)
     {
         var path = Path.Combine(_student, relativePath);
