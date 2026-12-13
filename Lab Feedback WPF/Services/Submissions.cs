@@ -48,7 +48,7 @@ namespace Lab_Feedback_WPF.Services
         /// <summary>
         /// Unzips the student's newest attempt (or the student folder when there are no attempts) and
         /// returns the assignments found. Once the newest attempt holds no zip, its contents move into
-        /// the student folder and every attempt folder is deleted. Changes the folder on disk.
+        /// the student folder, and it and the older attempts are deleted. Changes the folder on disk.
         /// <paramref name="createProgress"/> is only called when there is something to unzip.
         /// </summary>
         public static async Task<PreparedStudent> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
@@ -69,11 +69,8 @@ namespace Lab_Feedback_WPF.Services
             // A zip left in the newest attempt means it was cancelled or had a bad zip: leave every
             // attempt alone so selecting the student again finishes it.
             var leftZipped = latest != null && Directory.GetFiles(latest, "*.zip").Length > 0;
-            if (latest != null && !leftZipped)
-            {
-                MoveUpAndDeleteAttempts(studentFolder, latest);
+            if (latest != null && !leftZipped && MoveUpAndDeleteAttempts(studentFolder, latest))
                 latest = null;
-            }
 
             return new PreparedStudent(FindAssignments(latest ?? studentFolder), leftZipped);
         }
@@ -189,9 +186,11 @@ namespace Lab_Feedback_WPF.Services
 
         // ─── Attempts ("submission_<date>" folders) ───────────────────────────
 
-        private static IEnumerable<string> AttemptFolders(string studentFolder) =>
+        private static List<string> AttemptFolders(string studentFolder) =>
             Directory.GetDirectories(studentFolder)
-                .Where(d => AttemptDate(Path.GetFileName(d)) != DateTime.MinValue);
+                .Where(d => AttemptDate(Path.GetFileName(d)) != DateTime.MinValue)
+                .OrderBy(d => AttemptDate(Path.GetFileName(d)))
+                .ToList();
 
         /// <summary>
         /// The newest attempt folder by date that holds a zip or any folder, or null when there is none. An
@@ -199,14 +198,20 @@ namespace Lab_Feedback_WPF.Services
         /// </summary>
         private static string? LatestAttempt(string studentFolder) =>
             AttemptFolders(studentFolder)
-                .Where(a => Directory.GetFiles(a, "*.zip").Length > 0 || Directory.GetDirectories(a).Length > 0)
-                .OrderBy(a => AttemptDate(Path.GetFileName(a)))
-                .LastOrDefault();
+                .LastOrDefault(a => Directory.GetFiles(a, "*.zip").Length > 0 || Directory.GetDirectories(a).Length > 0);
 
-        private static void MoveUpAndDeleteAttempts(string studentFolder, string latest)
+        /// <summary>
+        /// Deletes the attempts dated before <paramref name="latest"/>, moves its contents into the student
+        /// folder, then deletes it. Newer attempt folders are left alone. Returns false, with the latest attempt
+        /// untouched where it can be retried, when an older attempt cannot be deleted or the move fails.
+        /// </summary>
+        private static bool MoveUpAndDeleteAttempts(string studentFolder, string latest)
         {
             try
             {
+                foreach (var older in AttemptFolders(studentFolder).TakeWhile(a => a != latest))
+                    Directory.Delete(older, recursive: true);
+
                 foreach (var entry in Directory.GetFileSystemEntries(latest))
                 {
                     var destination = Path.Combine(studentFolder, Path.GetFileName(entry));
@@ -217,18 +222,19 @@ namespace Lab_Feedback_WPF.Services
                     else File.Move(entry, destination);
                 }
 
-                foreach (var attempt in AttemptFolders(studentFolder).ToList())
-                    Directory.Delete(attempt, recursive: true);
+                Directory.Delete(latest, recursive: true);
+                return true;
             }
             catch (IOException ex)
             {
-                // Nothing is deleted after a failed move; selecting the student again retries.
                 Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
             }
             catch (UnauthorizedAccessException ex)
             {
                 Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
             }
+
+            return false;
         }
 
         internal static DateTime AttemptDate(string? folderPath)

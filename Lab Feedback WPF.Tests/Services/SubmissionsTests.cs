@@ -186,7 +186,8 @@ public class SubmissionsTests
         var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
 
         Assert.AreEqual("Lab 1", assignments.Single().Name);
-        Assert.IsFalse(AttemptFolderLeft());
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(Directory.Exists(Path.Combine(_student, NewAttempt)), "a newer folder that is not an attempt stays");
     }
 
     [TestMethod]
@@ -198,7 +199,8 @@ public class SubmissionsTests
         var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
 
         Assert.AreEqual("Lab 1", assignments.Single().Name);
-        Assert.IsFalse(AttemptFolderLeft());
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "comment.txt")), "a newer folder that is not an attempt stays");
     }
 
     [TestMethod]
