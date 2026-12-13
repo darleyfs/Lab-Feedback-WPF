@@ -177,6 +177,43 @@ public class SubmissionsTests
         Assert.IsFalse(Directory.Exists(Path.Combine(_student, "PracticalShop")));
     }
 
+    [TestMethod]
+    public async Task Prepare_NewestAttemptIsEmpty_UnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Directory.CreateDirectory(Path.Combine(_student, NewAttempt));
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_NewestAttemptHoldsOnlyAStrayFile_UnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/comment.txt", "late");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_NoAttemptHoldsAZipOrAFolder_DeletesNothing()
+    {
+        Directory.CreateDirectory(Path.Combine(_student, OldAttempt));
+        Write($"{NewAttempt}/comment.txt", "late");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual(0, assignments.Count);
+        Assert.IsTrue(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "comment.txt")));
+    }
+
     private string CreateFile(string relativePath)
     {
         var path = Path.Combine(_student, relativePath);
