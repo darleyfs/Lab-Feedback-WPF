@@ -111,8 +111,12 @@ namespace Lab_Feedback_WPF
             if (_extractionDialog == null)
             {
                 _extractionDialog = new ExtractionProgressDialog(_extractions) { Owner = this };
-                // Alt+F4 closes it for good, and a closed window can't be shown again.
-                _extractionDialog.Closed += (_, _) => _extractionDialog = null;
+                // A closed window can't be shown again, so closing it cancels every extraction like Cancel all.
+                _extractionDialog.Closed += (_, _) =>
+                {
+                    _extractionDialog = null;
+                    _extractions.CancelAll();
+                };
             }
             _extractionDialog.Show();
         }
