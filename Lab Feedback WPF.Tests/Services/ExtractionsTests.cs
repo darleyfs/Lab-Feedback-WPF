@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Lab_Feedback_WPF.Models;
 using Lab_Feedback_WPF.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static Lab_Feedback_WPF_Tests.Services.FakeUnzip;
@@ -32,7 +33,7 @@ public class ExtractionsTests
         Assert.IsFalse(token.IsCancellationRequested);
     }
 
-    private static string[] Names(List<Lab_Feedback_WPF.Models.Assignment> assignments) =>
+    private static string[] Names(List<Assignment> assignments) =>
         assignments.Select(a => a.Name!).ToArray();
 
     [TestMethod]
@@ -81,7 +82,7 @@ public class ExtractionsTests
     public async Task StudentStartedAsTheOwnerGoesIdle_GetsACardAndALiveToken()
     {
         _unzip.Student("A", Oct1).Student("B", Oct1);
-        Task<List<Lab_Feedback_WPF.Models.Assignment>>? b = null;
+        Task<List<Assignment>>? b = null;
         _owner.BusyChanged += busy => { if (!busy && b == null) b = _owner.PrepareAsync("B", "Bob"); };
 
         var a = _owner.PrepareAsync("A", "Ada");

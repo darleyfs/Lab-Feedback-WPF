@@ -108,7 +108,7 @@ namespace Lab_Feedback_WPF
             if (_extractionDialog == null)
             {
                 _extractionDialog = new ExtractionProgressDialog(_extractions) { Owner = this };
-                // The grader can close it with its title bar button; the next extraction gets a new one.
+                // Alt+F4 closes it for good, and a closed window can't be shown again.
                 _extractionDialog.Closed += (_, _) => _extractionDialog = null;
             }
             _extractionDialog.Show();
