@@ -23,6 +23,11 @@ namespace Lab_Feedback_WPF.Services
         IReadOnlyList<string> Problems,
         bool IsUntested);
 
+    /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
+    /// <param name="Assignments">The assignments found, ordered by name.</param>
+    /// <param name="AttemptsLeftZipped">Attempt folders still holding a zip (cancelled, or a bad zip).</param>
+    public record PreparedStudent(List<Assignment> Assignments, int AttemptsLeftZipped);
+
     /// <summary>
     /// Everything that knows how a student's submissions sit on disk: zips, "submission_*"
     /// attempt folders, Lab and Practical folder names, starter files, results.json and the build log.
@@ -42,12 +47,12 @@ namespace Lab_Feedback_WPF.Services
 
         /// <summary>
         /// Unzips the student's uploads, keeps only the latest attempt of each assignment, and
-        /// returns the assignments found, ordered by name. Changes the folder on disk.
+        /// returns the assignments found. Changes the folder on disk.
         /// <paramref name="createProgress"/> is only called when there is something to unzip.
         /// </summary>
-        public static async Task<List<Assignment>> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
+        public static async Task<PreparedStudent> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
         {
-            if (!Directory.Exists(studentFolder)) return new List<Assignment>();
+            if (!Directory.Exists(studentFolder)) return new PreparedStudent(new List<Assignment>(), 0);
 
             if (Directory.GetFiles(studentFolder, "*.zip", SearchOption.AllDirectories).Length > 0)
             {
@@ -74,10 +79,11 @@ namespace Lab_Feedback_WPF.Services
             // Leave every attempt alone until then: reducing now would let that older attempt win once
             // it's unzipped later. Assignment discovery already picks the newest copy across attempts.
             var attemptFolders = AttemptFolders(studentFolder).ToList();
-            if (attemptFolders.Count > 0 && attemptFolders.All(a => Directory.GetFiles(a, "*.zip").Length == 0))
+            var leftZipped = attemptFolders.Count(a => Directory.GetFiles(a, "*.zip").Length > 0);
+            if (attemptFolders.Count > 0 && leftZipped == 0)
                 KeepLatestAttempts(studentFolder);
 
-            return FindAssignments(studentFolder);
+            return new PreparedStudent(FindAssignments(studentFolder), leftZipped);
         }
 
         // ─── Open ─────────────────────────────────────────────────────────────

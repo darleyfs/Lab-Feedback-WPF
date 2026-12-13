@@ -501,5 +501,8 @@
 
             </StackPanel>
         </Border>
+
+        <ui:SnackbarPresenter x:Name="toastPresenter" Grid.Row="1"
+                              HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
     </Grid>
 </ui:FluentWindow>
