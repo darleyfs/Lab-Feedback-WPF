@@ -107,6 +107,111 @@ public class SubmissionsTests
         public void Close() => IsVisible = false;
     }
 
+    private const string OldAttempt = "submission_2026-10-01_10-00-00";
+    private const string NewAttempt = "submission_2026-10-05_10-00-00";
+
+    private void ZipTwoAttempts()
+    {
+        Zip($"{OldAttempt}/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
+        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
+    }
+
+    private static CancellationTokenSource Cancelled()
+    {
+        var source = new CancellationTokenSource();
+        source.Cancel();
+        return source;
+    }
+
+    private bool ZipStillThere(string attempt, string zip) => File.Exists(Path.Combine(_student, attempt, zip));
+
+    [TestMethod]
+    public async Task Prepare_CancelAllDuringFirstAttempt_LeavesEveryZipOnDisk()
+    {
+        ZipTwoAttempts();
+        var cancelAll = new CancellationTokenSource();
+
+        var assignments = await Submissions.PrepareAsync(_student,
+            () => new CancellingProgress(_ => cancelAll, onFirstUpdate: cts => cts.Cancel()));
+
+        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"), "the attempt being unzipped keeps its zip");
+        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the attempt never started keeps its zip");
+        Assert.AreEqual(0, assignments.Count);
+    }
+
+    [TestMethod]
+    public async Task Prepare_CancelledOlderAttempt_IsLeftAlone_AndTheNewerAttemptIsShown()
+    {
+        ZipTwoAttempts();
+
+        var assignments = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
+
+        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
+        Assert.AreEqual("new", File.ReadAllText(Submissions.Open(assignments.Single()).PrimaryFile!));
+    }
+
+    [TestMethod]
+    public async Task Prepare_AfterACancel_OpeningAgainFinishesTheJob_AndKeepsTheLatest()
+    {
+        ZipTwoAttempts();
+        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
+
+        var assignments = await Submissions.PrepareAsync(_student, null);
+
+        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
+        Assert.AreEqual("PracticalShop", assignments.Single().Name);
+        Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
+    }
+
+    [TestMethod]
+    public async Task Prepare_ClosedDialogHandsOutNone_TheAttemptIsNotDeleted()
+    {
+        ZipTwoAttempts();
+
+        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            title => title == NewAttempt ? null : new CancellationTokenSource(), onFirstUpdate: _ => { }));
+
+        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"));
+    }
+
+    /// <summary>
+    /// Gives each attempt the token source <c>sourceFor</c> picks by title, or None (a closed dialog) when it
+    /// picks null, and runs <c>onFirstUpdate</c> on that source when its extraction starts.
+    /// </summary>
+    private sealed class CancellingProgress : IExtractionProgress
+    {
+        private readonly Func<string, CancellationTokenSource?> _sourceFor;
+        private readonly Action<CancellationTokenSource> _onFirstUpdate;
+        private readonly Dictionary<string, CancellationTokenSource> _sources = new();
+
+        public CancellingProgress(Func<string, CancellationTokenSource?> sourceFor, Action<CancellationTokenSource> onFirstUpdate)
+        {
+            _sourceFor = sourceFor;
+            _onFirstUpdate = onFirstUpdate;
+        }
+
+        public bool IsVisible => true;
+
+        public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
+        {
+            var source = _sourceFor(title);
+            if (source == null) return new ExtractionOperationToken(CancellationToken.None);
+            _sources[id] = source;
+            return new ExtractionOperationToken(source.Token);
+        }
+
+        public void UpdateOperation(string id, int current, string fileName)
+        {
+            if (_sources.Remove(id, out var source)) _onFirstUpdate(source);
+        }
+
+        public void CompleteOperation(string id) { }
+        public void FailOperation(string id, string message) { }
+        public void Close() { }
+    }
+
     [TestMethod]
     public async Task Prepare_SkipsDotFolders_AndBuildOutput()
     {
