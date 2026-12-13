@@ -14,6 +14,8 @@ namespace Lab_Feedback_WPF
     {
         private readonly MainWindowViewModel _vm;
         private readonly GradingView _gradingView;
+        private readonly Extractions _extractions = new();
+        private ExtractionProgressDialog? _extractionDialog;
         private ViolationHighlighter _violationHighlighter = null!;
         private double _sidePanelWidth = 500;
 
@@ -21,7 +23,8 @@ namespace Lab_Feedback_WPF
         {
             InitializeComponent();
 
-            _vm = new MainWindowViewModel(CreateProgressDialog);
+            _extractions.BusyChanged += ShowExtractions;
+            _vm = new MainWindowViewModel(_extractions);
             DataContext = _vm;
 
             _gradingView = new GradingView { DataContext = _vm.GradingVM };
@@ -91,14 +94,24 @@ namespace Lab_Feedback_WPF
             }
         }
 
-        // ─── Progress Dialog Factory ──────────────────────────────────────────
+        // ─── Extraction Dialog ────────────────────────────────────────────────
 
-        private IExtractionProgress CreateProgressDialog()
+        private void ShowExtractions(bool busy)
         {
-            var dialog = new ExtractionProgressDialog { Owner = this };
-            dialog.Closed += (_, _) => { Activate(); Focus(); };
-            dialog.Show();
-            return dialog;
+            if (!busy)
+            {
+                _extractionDialog?.Hide();
+                Activate();
+                return;
+            }
+
+            if (_extractionDialog == null)
+            {
+                _extractionDialog = new ExtractionProgressDialog(_extractions) { Owner = this };
+                // The grader can close it with its title bar button; the next extraction gets a new one.
+                _extractionDialog.Closed += (_, _) => _extractionDialog = null;
+            }
+            _extractionDialog.Show();
         }
 
         // ─── Right-click Selection ────────────────────────────────────────────

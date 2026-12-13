@@ -31,7 +31,7 @@ namespace Lab_Feedback_WPF.ViewModels
         private readonly MarkerSet? _markerSet;
         private readonly string? _markerSetError;
 
-        private readonly Func<IExtractionProgress>? _progressFactory;
+        private readonly Extractions _extractions;
 
         public ObservableCollection<Student> Students { get; } = new();
         public ObservableCollection<Assignment> Assignments { get; } = new();
@@ -40,9 +40,9 @@ namespace Lab_Feedback_WPF.ViewModels
         public GradingViewModel GradingVM { get; } = new();
         public GradeOverviewViewModel GradeOverviewVM { get; } = new();
 
-        public MainWindowViewModel(Func<IExtractionProgress>? progressFactory = null)
+        public MainWindowViewModel(Extractions extractions)
         {
-            _progressFactory = progressFactory;
+            _extractions = extractions;
             _violationColor = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"));
             _markerColor = _violationColor;
             (_markerSet, _markerSetError) = MarkerSet.LoadConfigured();
@@ -232,7 +232,9 @@ namespace Lab_Feedback_WPF.ViewModels
         {
             if (student?.Folder == null) return;
 
-            var assignments = await Submissions.PrepareAsync(student.Folder, _progressFactory);
+            var assignments = await _extractions.PrepareAsync(student.Folder, student.FullName);
+            // The grader clicked ahead while this student unzipped: their list belongs to the new selection.
+            if (student != SelectedStudent) return;
 
             Assignments.Clear();
             foreach (var a in assignments)
