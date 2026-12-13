@@ -138,6 +138,24 @@ public class ExtractionsTests
     }
 
     [TestMethod]
+    public async Task ClosingMidRun_CancelAll_CancelsEveryRunningCardOfEveryStudent()
+    {
+        _unzip.Student("A", Oct1, Oct5).Student("B", Oct1, Oct5);
+        var a = _owner.PrepareAsync("A", "Ada");
+        var b = _owner.PrepareAsync("B", "Bob");
+        _unzip.Finish("A", Oct1);
+        var unfinished = _unzip.Tokens.Where((_, i) => i != 0).ToList();
+
+        _owner.CancelAll();
+
+        Assert.IsTrue(unfinished.All(t => t.IsCancellationRequested), "both students' running and waiting attempts");
+        CollectionAssert.AreEqual(new[] { Oct1 }, Names(await a), "the attempt that finished is kept");
+        Assert.AreEqual(0, (await b).Count);
+        CollectionAssert.AreEqual(new[] { true, false }, _busy);
+        Assert.AreEqual(0, _owner.Cards.Count);
+    }
+
+    [TestMethod]
     public async Task GoesIdleExactlyOnce_WhenEveryCardHasFinishedFailedOrBeenCancelled()
     {
         _unzip.Student("A", Oct1, Oct5).Student("B", Oct1);
@@ -252,6 +270,44 @@ public class ExtractionsTests
             Assert.AreEqual(0, assignments.Count);
             Assert.IsTrue(zips.All(File.Exists), "a cancelled attempt keeps its zip");
             CollectionAssert.AreEqual(new[] { true, false }, busy);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(student)!, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task WithTheRealUnzip_CancelAllAfterTheFirstAttempt_DeletesNoAttemptFolder()
+    {
+        var student = Path.Combine(Path.GetTempPath(), "ExtractionsTests_" + Guid.NewGuid().ToString("N"), "Lovelace_Ada-123");
+        var zips = new[] { Oct1, Oct5 }.Select(attempt => Path.Combine(student, attempt, "a.zip")).ToList();
+        foreach (var zip in zips)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+            using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+            archive.CreateEntry("PracticalShop/PracticalShop.cpp");
+        }
+
+        try
+        {
+            var owner = new Extractions();
+            owner.Cards.CollectionChanged += (_, e) =>
+            {
+                foreach (ExtractionCard card in e.NewItems ?? Array.Empty<ExtractionCard>())
+                    card.PropertyChanged += (_, p) =>
+                    {
+                        if (p.PropertyName == nameof(ExtractionCard.CurrentFile) && card.CurrentFile.StartsWith("Done"))
+                            owner.CancelAll();
+                    };
+            };
+
+            await owner.PrepareAsync(student, "Lovelace, Ada");
+
+            Assert.IsTrue(Directory.Exists(Path.Combine(student, Oct1, "PracticalShop")), "the unzipped attempt stays where it is");
+            Assert.IsFalse(File.Exists(zips[0]));
+            Assert.IsTrue(File.Exists(zips[1]), "the cancelled attempt keeps its zip");
+            Assert.IsFalse(Directory.Exists(Path.Combine(student, "PracticalShop")), "attempts are not reduced until all are unzipped");
         }
         finally
         {
