@@ -72,39 +72,15 @@ public class SubmissionsTests
     }
 
     [TestMethod]
-    public async Task Prepare_ZippedAttempts_WithProgressDialog_KeepsTheLatest()
+    public async Task Prepare_ZippedAttempts_ThroughExtractions_KeepsTheLatest()
     {
         Zip("submission_1_at_2026-12-09_23-46-10/a.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "first"));
         Zip("submission_2_at_2026-12-10_17-40-01/b.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "second"));
 
-        var assignments = await Submissions.PrepareAsync(_student, () => new SelfClosingProgress());
+        var assignments = await new Extractions().PrepareAsync(_student, "Lovelace, Ada");
 
         var opened = Submissions.Open(assignments.Single());
         Assert.AreEqual("second", File.ReadAllText(opened.PrimaryFile!));
-    }
-
-    /// <summary>Like the real dialog: closes once every operation it knows about is done, then hands out None.</summary>
-    private sealed class SelfClosingProgress : IExtractionProgress
-    {
-        private readonly HashSet<string> _open = new();
-        public bool IsVisible { get; private set; } = true;
-
-        public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
-        {
-            if (!IsVisible) return new ExtractionOperationToken(CancellationToken.None);
-            _open.Add(id);
-            return new ExtractionOperationToken(new CancellationTokenSource().Token);
-        }
-
-        public void CompleteOperation(string id)
-        {
-            _open.Remove(id);
-            if (_open.Count == 0) IsVisible = false;
-        }
-
-        public void UpdateOperation(string id, int current, string fileName) { }
-        public void FailOperation(string id, string message) => CompleteOperation(id);
-        public void Close() => IsVisible = false;
     }
 
     private const string OldAttempt = "submission_2026-10-01_10-00-00";
@@ -165,39 +141,25 @@ public class SubmissionsTests
         Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
     }
 
-    [TestMethod]
-    public async Task Prepare_ClosedDialogHandsOutNone_TheAttemptIsNotDeleted()
-    {
-        ZipTwoAttempts();
-
-        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == NewAttempt ? null : new CancellationTokenSource(), onFirstUpdate: _ => { }));
-
-        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"));
-    }
-
     /// <summary>
-    /// Gives each attempt the token source <c>sourceFor</c> picks by title, or None (a closed dialog) when it
-    /// picks null, and runs <c>onFirstUpdate</c> on that source when its extraction starts.
+    /// Gives each attempt the token source <c>sourceFor</c> picks by title, and runs <c>onFirstUpdate</c>
+    /// on that source when its extraction starts.
     /// </summary>
     private sealed class CancellingProgress : IExtractionProgress
     {
-        private readonly Func<string, CancellationTokenSource?> _sourceFor;
+        private readonly Func<string, CancellationTokenSource> _sourceFor;
         private readonly Action<CancellationTokenSource> _onFirstUpdate;
         private readonly Dictionary<string, CancellationTokenSource> _sources = new();
 
-        public CancellingProgress(Func<string, CancellationTokenSource?> sourceFor, Action<CancellationTokenSource> onFirstUpdate)
+        public CancellingProgress(Func<string, CancellationTokenSource> sourceFor, Action<CancellationTokenSource> onFirstUpdate)
         {
             _sourceFor = sourceFor;
             _onFirstUpdate = onFirstUpdate;
         }
 
-        public bool IsVisible => true;
-
         public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
         {
             var source = _sourceFor(title);
-            if (source == null) return new ExtractionOperationToken(CancellationToken.None);
             _sources[id] = source;
             return new ExtractionOperationToken(source.Token);
         }
@@ -209,7 +171,6 @@ public class SubmissionsTests
 
         public void CompleteOperation(string id) { }
         public void FailOperation(string id, string message) { }
-        public void Close() { }
     }
 
     [TestMethod]

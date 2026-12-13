@@ -43,8 +43,7 @@ namespace Lab_Feedback_WPF.Services
         /// <summary>
         /// Unzips the student's uploads, keeps only the latest attempt of each assignment, and
         /// returns the assignments found, ordered by name. Changes the folder on disk.
-        /// <paramref name="createProgress"/> is only called when there is something to unzip,
-        /// because creating the progress dialog shows it.
+        /// <paramref name="createProgress"/> is only called when there is something to unzip.
         /// </summary>
         public static async Task<List<Assignment>> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
         {
@@ -54,8 +53,8 @@ namespace Lab_Feedback_WPF.Services
             {
                 var progress = createProgress?.Invoke();
                 var attempts = AttemptFolders(studentFolder).OrderBy(d => d).ToList();
-                // Register every folder's operation before extracting any: the dialog closes itself
-                // once all the operations it knows about finish, which used to skip later attempts.
+                // Register every attempt before extracting any, so the dialog doesn't hide and show
+                // again between attempts.
                 var jobs = (attempts.Count > 0 ? attempts : new List<string> { studentFolder })
                     .Select(folder => (Folder: folder, Zips: Directory.GetFiles(folder, "*.zip")))
                     .Where(job => job.Zips.Length > 0)
@@ -69,12 +68,9 @@ namespace Lab_Feedback_WPF.Services
 
                 foreach (var job in jobs)
                     await ExtractZipsAsync(job.Folder, job.Zips, job.Id, job.Token, progress);
-
-                if (progress?.IsVisible == true)
-                    progress.Close();
             }
 
-            // An attempt still holding a zip wasn't fully unzipped (cancelled, dialog closed, or a bad zip).
+            // An attempt still holding a zip wasn't fully unzipped (cancelled, or a bad zip).
             // Leave every attempt alone until then: reducing now would let that older attempt win once
             // it's unzipped later. Assignment discovery already picks the newest copy across attempts.
             var attemptFolders = AttemptFolders(studentFolder).ToList();
@@ -261,7 +257,7 @@ namespace Lab_Feedback_WPF.Services
             }
         }
 
-        private static DateTime AttemptDate(string? folderPath)
+        internal static DateTime AttemptDate(string? folderPath)
         {
             if (folderPath == null) return DateTime.MinValue;
 
@@ -292,12 +288,10 @@ namespace Lab_Feedback_WPF.Services
             {
                 for (var i = 0; i < zipFiles.Length; i++)
                 {
-                    // None means the progress dialog was closed: stop quietly.
-                    if (token?.CancellationToken == CancellationToken.None) return;
                     if (token?.CancellationToken.IsCancellationRequested == true) return;
 
                     var fileName = Path.GetFileName(zipFiles[i]);
-                    progress?.UpdateOperation(operationId, i + 1, $"Extracting: {fileName}");
+                    progress?.UpdateOperation(operationId, i, $"Extracting: {fileName}");
 
                     try
                     {

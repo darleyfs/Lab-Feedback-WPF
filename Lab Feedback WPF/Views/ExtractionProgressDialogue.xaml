@@ -8,37 +8,80 @@
     SizeToContent="Height"
     MaxHeight="600"
     ResizeMode="NoResize"
-    WindowStartupLocation="CenterOwner"
-    Closing="ExtractionProgressDialog_Closing">
+    WindowStartupLocation="CenterOwner">
 
     <DockPanel Margin="16">
 
-        <!-- Header -->
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <TextBlock x:Name="activeCountLabel"
-                       Text="0 Active Extractions"
-                       FontSize="13"
-                       FontWeight="SemiBold"
-                       Foreground="#CCCCCC"
-                       VerticalAlignment="Center"/>
-        </DockPanel>
+        <TextBlock DockPanel.Dock="Top"
+                   Margin="0,0,0,12"
+                   Text="{Binding Running, StringFormat=Running: {0}}"
+                   FontSize="13"
+                   FontWeight="SemiBold"
+                   Foreground="#CCCCCC"/>
 
-        <!-- Scrollable list of progress items -->
-        <ScrollViewer DockPanel.Dock="Top"
-                      VerticalScrollBarVisibility="Auto"
-                      MaxHeight="480">
-            <StackPanel x:Name="progressItemsPanel"/>
-        </ScrollViewer>
-
-        <!-- Cancel All button -->
-        <Button x:Name="cancelAllButton"
-                DockPanel.Dock="Bottom"
+        <Button DockPanel.Dock="Bottom"
                 Content="Cancel All"
                 HorizontalAlignment="Right"
                 Width="90"
                 Height="26"
                 Margin="0,12,0,0"
                 Click="CancelAllButton_Click"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="480">
+            <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border BorderBrush="#3F3F46"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="12,8"
+                                Margin="0,0,0,8">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,6">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="✕"
+                                            ToolTip="Cancel"
+                                            AutomationProperties.Name="Cancel"
+                                            Width="20"
+                                            Height="20"
+                                            Padding="0"
+                                            FontSize="10"
+                                            Click="CancelButton_Click">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasEnded}" Value="True">
+                                                        <Setter Property="Visibility" Value="Hidden"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <TextBlock Text="{Binding Title}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#CCCCCC"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Percent, StringFormat={}{0}%}"
+                                           FontSize="10"
+                                           Foreground="#969696"
+                                           Margin="0,0,0,2"/>
+                                <ProgressBar Maximum="100"
+                                             Value="{Binding Percent, Mode=OneWay}"
+                                             Height="4"
+                                             Margin="0,0,0,4"/>
+                                <TextBlock Text="{Binding CurrentFile}"
+                                           FontSize="10"
+                                           Foreground="#969696"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
     </DockPanel>
 </ui:FluentWindow>
