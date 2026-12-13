@@ -21,10 +21,14 @@ public class MainWindowViewModelTests
     [TestInitialize]
     public void CreateViewModel()
     {
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
         _extractions = new Extractions(_unzip.Prepare);
         _vm = new MainWindowViewModel(_extractions);
         _vm.Toast += _toasts.Add;
     }
+
+    [TestCleanup]
+    public void RestoreSynchronizationContext() => SynchronizationContext.SetSynchronizationContext(null);
 
     private string[] Listed() => _vm.Assignments.Select(a => a.Name!).ToArray();
 
