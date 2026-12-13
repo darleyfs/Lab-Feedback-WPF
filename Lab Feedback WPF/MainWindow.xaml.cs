@@ -24,6 +24,7 @@ namespace Lab_Feedback_WPF
             InitializeComponent();
 
             _extractions.BusyChanged += ShowExtractions;
+            Closing += (_, _) => _extractions.CancelAll();
             _vm = new MainWindowViewModel(_extractions);
             DataContext = _vm;
 
