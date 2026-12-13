@@ -56,6 +56,8 @@ namespace Lab_Feedback_WPF
         private void WireViewModelEvents()
         {
             _vm.PropertyChanged += OnVmPropertyChanged;
+            _vm.Toast += message =>
+                new Snackbar(toastPresenter) { Content = message, Timeout = TimeSpan.FromSeconds(5) }.Show();
         }
 
         private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)

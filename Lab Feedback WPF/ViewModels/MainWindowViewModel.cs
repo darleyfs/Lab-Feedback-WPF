@@ -37,6 +37,8 @@ namespace Lab_Feedback_WPF.ViewModels
         public ObservableCollection<Assignment> Assignments { get; } = new();
         public ObservableCollection<FileTabViewModel> FileTabs { get; } = new();
 
+        public event Action<string>? Toast;
+
         public GradingViewModel GradingVM { get; } = new();
         public GradeOverviewViewModel GradeOverviewVM { get; } = new();
 
@@ -232,13 +234,18 @@ namespace Lab_Feedback_WPF.ViewModels
         {
             if (student?.Folder == null) return;
 
-            var assignments = await _extractions.PrepareAsync(student.Folder, student.FullName);
+            var prepared = await _extractions.PrepareAsync(student.Folder, student.FullName);
             // The grader clicked ahead while this student unzipped: their list belongs to the new selection.
             if (student != SelectedStudent) return;
 
             Assignments.Clear();
-            foreach (var a in assignments)
+            foreach (var a in prepared.Assignments)
                 Assignments.Add(a);
+
+            var left = prepared.AttemptsLeftZipped;
+            if (left == 0) return;
+            var attempts = left == 1 ? "1 attempt wasn't" : $"{left} attempts weren't";
+            Toast?.Invoke($"{attempts} unzipped. Select {student.FullName} again to finish them.");
         }
 
         // ─── Assignment / File Loading ────────────────────────────────────────

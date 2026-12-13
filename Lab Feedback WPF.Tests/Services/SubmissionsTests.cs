@@ -48,7 +48,7 @@ public class SubmissionsTests
     {
         Zip("upload.zip", ("Lab 3A/Lab 3A/Submission.cpp", "int main() {}"));
 
-        var assignments = await Submissions.PrepareAsync(_student, null);
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
 
         Assert.AreEqual(1, assignments.Count);
         Assert.AreEqual("Lab 3A", assignments[0].Name);
@@ -63,7 +63,7 @@ public class SubmissionsTests
         Zip("submission_2026-10-01_10-00-00/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
         Zip("submission_2026-10-05_10-00-00/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
 
-        var assignments = await Submissions.PrepareAsync(_student, null);
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
 
         Assert.AreEqual("PracticalShop", assignments.Single().Name);
         Assert.AreEqual(AssignmentKind.Practical, assignments[0].Kind);
@@ -77,7 +77,7 @@ public class SubmissionsTests
         Zip("submission_1_at_2026-12-09_23-46-10/a.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "first"));
         Zip("submission_2_at_2026-12-10_17-40-01/b.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "second"));
 
-        var assignments = await new Extractions().PrepareAsync(_student, "Lovelace, Ada");
+        var assignments = (await new Extractions().PrepareAsync(_student, "Lovelace, Ada")).Assignments;
 
         var opened = Submissions.Open(assignments.Single());
         Assert.AreEqual("second", File.ReadAllText(opened.PrimaryFile!));
@@ -107,8 +107,8 @@ public class SubmissionsTests
         ZipTwoAttempts();
         var cancelAll = new CancellationTokenSource();
 
-        var assignments = await Submissions.PrepareAsync(_student,
-            () => new CancellingProgress(_ => cancelAll, onFirstUpdate: cts => cts.Cancel()));
+        var assignments = (await Submissions.PrepareAsync(_student,
+            () => new CancellingProgress(_ => cancelAll, onFirstUpdate: cts => cts.Cancel()))).Assignments;
 
         Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"), "the attempt being unzipped keeps its zip");
         Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the attempt never started keeps its zip");
@@ -120,24 +120,26 @@ public class SubmissionsTests
     {
         ZipTwoAttempts();
 
-        var assignments = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
+        var assignments = (await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }))).Assignments;
 
         Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
         Assert.AreEqual("new", File.ReadAllText(Submissions.Open(assignments.Single()).PrimaryFile!));
     }
 
     [TestMethod]
-    public async Task Prepare_AfterACancel_OpeningAgainFinishesTheJob_AndKeepsTheLatest()
+    public async Task Prepare_AfterACancel_ReportsTheAttemptLeftZipped_AndOpeningAgainFinishesTheJob()
     {
         ZipTwoAttempts();
-        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+        var cancelled = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
             title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
 
-        var assignments = await Submissions.PrepareAsync(_student, null);
+        var finished = await Submissions.PrepareAsync(_student, null);
 
+        Assert.AreEqual(1, cancelled.AttemptsLeftZipped);
+        Assert.AreEqual(0, finished.AttemptsLeftZipped);
         Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
-        Assert.AreEqual("PracticalShop", assignments.Single().Name);
+        Assert.AreEqual("PracticalShop", finished.Assignments.Single().Name);
         Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
     }
 
@@ -180,7 +182,7 @@ public class SubmissionsTests
         Write(".vs/Lab 4A/x.txt");
         Write("bin/Lab 5A/x.txt");
 
-        var assignments = await Submissions.PrepareAsync(_student, null);
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
 
         CollectionAssert.AreEqual(new[] { "Lab 2" }, assignments.Select(a => a.Name).ToArray());
     }
@@ -210,7 +212,7 @@ public class SubmissionsTests
     [TestMethod]
     public async Task Prepare_MissingFolder_FindsNothing()
     {
-        Assert.AreEqual(0, (await Submissions.PrepareAsync(Path.Combine(_student, "nope"), null)).Count);
+        Assert.AreEqual(0, (await Submissions.PrepareAsync(Path.Combine(_student, "nope"), null)).Assignments.Count);
     }
 
     // ─── Open ─────────────────────────────────────────────────────────────────

@@ -1,4 +1,3 @@
-using Lab_Feedback_WPF.Models;
 using Lab_Feedback_WPF.ViewModels;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -61,10 +60,10 @@ namespace Lab_Feedback_WPF.Services
     /// </summary>
     public sealed class Extractions : ViewModelBase
     {
-        public delegate Task<List<Assignment>> Prepare(string studentFolder, Func<IExtractionProgress> createProgress);
+        public delegate Task<PreparedStudent> Prepare(string studentFolder, Func<IExtractionProgress> createProgress);
 
         private readonly Prepare _prepare;
-        private readonly Dictionary<string, Task<List<Assignment>>> _running = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Task<PreparedStudent>> _running = new(StringComparer.OrdinalIgnoreCase);
 
         public Extractions(Prepare? prepare = null) => _prepare = prepare ?? Submissions.PrepareAsync;
 
@@ -77,7 +76,7 @@ namespace Lab_Feedback_WPF.Services
         public event Action<bool>? BusyChanged;
 
         /// <summary>Unzips and prepares a student, or returns the run already going for that folder.</summary>
-        public Task<List<Assignment>> PrepareAsync(string studentFolder, string studentName)
+        public Task<PreparedStudent> PrepareAsync(string studentFolder, string studentName)
         {
             if (_running.TryGetValue(studentFolder, out var running)) return running;
 
@@ -86,7 +85,7 @@ namespace Lab_Feedback_WPF.Services
             return task;
         }
 
-        private async Task<List<Assignment>> RunAsync(string studentFolder, string studentName)
+        private async Task<PreparedStudent> RunAsync(string studentFolder, string studentName)
         {
             var progress = new StudentProgress(this, studentName);
             try

@@ -33,8 +33,8 @@ public class ExtractionsTests
         Assert.IsFalse(token.IsCancellationRequested);
     }
 
-    private static string[] Names(List<Assignment> assignments) =>
-        assignments.Select(a => a.Name!).ToArray();
+    private static string[] Names(PreparedStudent prepared) =>
+        prepared.Assignments.Select(a => a.Name!).ToArray();
 
     [TestMethod]
     public async Task OverlappingStudents_AllGetCardsInOneOwner_AndEachRunsToCompletion()
@@ -82,7 +82,7 @@ public class ExtractionsTests
     public async Task StudentStartedAsTheOwnerGoesIdle_GetsACardAndALiveToken()
     {
         _unzip.Student("A", Oct1).Student("B", Oct1);
-        Task<List<Assignment>>? b = null;
+        Task<PreparedStudent>? b = null;
         _owner.BusyChanged += busy => { if (!busy && b == null) b = _owner.PrepareAsync("B", "Bob"); };
 
         var a = _owner.PrepareAsync("A", "Ada");
@@ -114,7 +114,9 @@ public class ExtractionsTests
         _unzip.Finish("A", Oct5);
         _unzip.Finish("B", Oct1);
         CollectionAssert.AreEqual(new[] { Oct5 }, Names(await a));
+        Assert.AreEqual(1, (await a).AttemptsLeftZipped);
         CollectionAssert.AreEqual(new[] { Oct1 }, Names(await b));
+        Assert.AreEqual(0, (await b).AttemptsLeftZipped);
     }
 
     [TestMethod]
@@ -126,7 +128,7 @@ public class ExtractionsTests
 
         _owner.CancelAll();
 
-        Assert.AreEqual(0, (await a).Count + (await b).Count);
+        Assert.AreEqual(0, (await a).Assignments.Count + (await b).Assignments.Count);
         Assert.IsTrue(_unzip.Tokens.All(t => t.IsCancellationRequested));
         CollectionAssert.AreEqual(new[] { true, false }, _busy);
         Assert.AreEqual(0, _owner.Cards.Count);
@@ -150,7 +152,7 @@ public class ExtractionsTests
 
         Assert.IsTrue(unfinished.All(t => t.IsCancellationRequested), "both students' running and waiting attempts");
         CollectionAssert.AreEqual(new[] { Oct1 }, Names(await a), "the attempt that finished is kept");
-        Assert.AreEqual(0, (await b).Count);
+        Assert.AreEqual(0, (await b).Assignments.Count);
         CollectionAssert.AreEqual(new[] { true, false }, _busy);
         Assert.AreEqual(0, _owner.Cards.Count);
     }
@@ -265,9 +267,10 @@ public class ExtractionsTests
             owner.BusyChanged += busy.Add;
             owner.Cards.CollectionChanged += (_, _) => { if (owner.Cards.Count == 2) owner.CancelAll(); };
 
-            var assignments = await owner.PrepareAsync(student, "Lovelace, Ada");
+            var prepared = await owner.PrepareAsync(student, "Lovelace, Ada");
 
-            Assert.AreEqual(0, assignments.Count);
+            Assert.AreEqual(0, prepared.Assignments.Count);
+            Assert.AreEqual(2, prepared.AttemptsLeftZipped);
             Assert.IsTrue(zips.All(File.Exists), "a cancelled attempt keeps its zip");
             CollectionAssert.AreEqual(new[] { true, false }, busy);
         }

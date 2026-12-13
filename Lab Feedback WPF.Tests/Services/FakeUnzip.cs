@@ -7,7 +7,8 @@ namespace Lab_Feedback_WPF_Tests.Services;
 /// Stands in for Submissions.PrepareAsync. Like the real one, it registers every attempt before unzipping
 /// any, then unzips them in order. Each attempt waits until the test calls <see cref="Finish"/> or
 /// <see cref="Fail"/>, or its card is cancelled. The wait resumes inline, so by the time
-/// those calls return, the owner has already seen the result.
+/// those calls return, the owner has already seen the result. An attempt cancelled or failed stays zipped,
+/// so the next run waits on it again.
 /// </summary>
 internal sealed class FakeUnzip
 {
@@ -29,13 +30,15 @@ internal sealed class FakeUnzip
     public void Finish(string folder, string attempt) => Gate(folder, attempt).TrySetResult(true);
     public void Fail(string folder, string attempt) => Gate(folder, attempt).TrySetResult(false);
 
+    private static string Key(string folder, string attempt) => folder + "/" + attempt;
+
     private TaskCompletionSource<bool> Gate(string folder, string attempt)
     {
-        var key = folder + "/" + attempt;
+        var key = Key(folder, attempt);
         return _gates.TryGetValue(key, out var gate) ? gate : _gates[key] = new TaskCompletionSource<bool>();
     }
 
-    public async Task<List<Assignment>> Prepare(string folder, Func<IExtractionProgress> createProgress)
+    public async Task<PreparedStudent> Prepare(string folder, Func<IExtractionProgress> createProgress)
     {
         Calls.Add(folder);
         var progress = createProgress();
@@ -53,6 +56,7 @@ internal sealed class FakeUnzip
             token.Register(() => gate.TrySetResult(false));
 
             var unzippedOk = await gate.Task;
+            if (!unzippedOk) _gates.Remove(Key(folder, attempt));
             if (token.IsCancellationRequested) continue;
             if (!unzippedOk)
             {
@@ -65,6 +69,6 @@ internal sealed class FakeUnzip
             unzipped.Add(new Assignment(attempt, folder));
         }
 
-        return unzipped;
+        return new PreparedStudent(unzipped, jobs.Count - unzipped.Count);
     }
 }
