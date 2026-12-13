@@ -58,20 +58,6 @@ public class SubmissionsTests
     }
 
     [TestMethod]
-    public async Task Prepare_KeepsLatestAttempt_AndRemovesAttemptFolders()
-    {
-        Zip("submission_2026-10-01_10-00-00/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
-        Zip("submission_2026-10-05_10-00-00/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
-
-        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
-
-        Assert.AreEqual("PracticalShop", assignments.Single().Name);
-        Assert.AreEqual(AssignmentKind.Practical, assignments[0].Kind);
-        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
-        Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
-    }
-
-    [TestMethod]
     public async Task Prepare_ZippedAttempts_ThroughExtractions_KeepsTheLatest()
     {
         Zip("submission_1_at_2026-12-09_23-46-10/a.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "first"));
@@ -86,12 +72,6 @@ public class SubmissionsTests
     private const string OldAttempt = "submission_2026-10-01_10-00-00";
     private const string NewAttempt = "submission_2026-10-05_10-00-00";
 
-    private void ZipTwoAttempts()
-    {
-        Zip($"{OldAttempt}/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
-        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
-    }
-
     private static CancellationTokenSource Cancelled()
     {
         var source = new CancellationTokenSource();
@@ -100,48 +80,6 @@ public class SubmissionsTests
     }
 
     private bool ZipStillThere(string attempt, string zip) => File.Exists(Path.Combine(_student, attempt, zip));
-
-    [TestMethod]
-    public async Task Prepare_CancelAllDuringFirstAttempt_LeavesEveryZipOnDisk()
-    {
-        ZipTwoAttempts();
-        var cancelAll = new CancellationTokenSource();
-
-        var assignments = (await Submissions.PrepareAsync(_student,
-            () => new CancellingProgress(_ => cancelAll, onFirstUpdate: cts => cts.Cancel()))).Assignments;
-
-        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"), "the attempt being unzipped keeps its zip");
-        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the attempt never started keeps its zip");
-        Assert.AreEqual(0, assignments.Count);
-    }
-
-    [TestMethod]
-    public async Task Prepare_CancelledOlderAttempt_IsLeftAlone_AndTheNewerAttemptIsShown()
-    {
-        ZipTwoAttempts();
-
-        var assignments = (await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }))).Assignments;
-
-        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
-        Assert.AreEqual("new", File.ReadAllText(Submissions.Open(assignments.Single()).PrimaryFile!));
-    }
-
-    [TestMethod]
-    public async Task Prepare_AfterACancel_ReportsTheAttemptLeftZipped_AndOpeningAgainFinishesTheJob()
-    {
-        ZipTwoAttempts();
-        var cancelled = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
-
-        var finished = await Submissions.PrepareAsync(_student, null);
-
-        Assert.AreEqual(1, cancelled.AttemptsLeftZipped);
-        Assert.AreEqual(0, finished.AttemptsLeftZipped);
-        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
-        Assert.AreEqual("PracticalShop", finished.Assignments.Single().Name);
-        Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
-    }
 
     // ─── Only the latest attempt ──────────────────────────────────────────────
 
@@ -201,9 +139,10 @@ public class SubmissionsTests
     {
         ZipTwoDifferentAttempts();
 
-        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+        var prepared = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
             _ => Cancelled(), onFirstUpdate: _ => { }));
 
+        Assert.IsTrue(prepared.LatestAttemptLeftZipped);
         Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
         Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"));
         Assert.IsFalse(Directory.Exists(Path.Combine(_student, "PracticalShop")));
@@ -216,10 +155,11 @@ public class SubmissionsTests
         await Submissions.PrepareAsync(_student, () => new CancellingProgress(
             _ => Cancelled(), onFirstUpdate: _ => { }));
 
-        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+        var finished = await Submissions.PrepareAsync(_student, null);
 
+        Assert.IsFalse(finished.LatestAttemptLeftZipped);
         Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
-        Assert.AreEqual("PracticalShop", assignments.Single().Name);
+        Assert.AreEqual("PracticalShop", finished.Assignments.Single().Name);
         Assert.IsFalse(Directory.Exists(Path.Combine(_student, "Lab 1")));
         Assert.IsFalse(AttemptFolderLeft());
     }

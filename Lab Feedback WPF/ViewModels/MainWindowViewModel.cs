@@ -242,10 +242,8 @@ namespace Lab_Feedback_WPF.ViewModels
             foreach (var a in prepared.Assignments)
                 Assignments.Add(a);
 
-            var left = prepared.AttemptsLeftZipped;
-            if (left == 0) return;
-            var attempts = left == 1 ? "1 attempt wasn't" : $"{left} attempts weren't";
-            Toast?.Invoke($"{attempts} unzipped. Select {student.FullName} again to finish them.");
+            if (prepared.LatestAttemptLeftZipped)
+                Toast?.Invoke($"{student.FullName}'s latest attempt wasn't unzipped. Select them again to finish it.");
         }
 
         // ─── Assignment / File Loading ────────────────────────────────────────

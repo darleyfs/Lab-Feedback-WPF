@@ -53,7 +53,7 @@ namespace Lab_Feedback_WPF.Services
     }
 
     /// <summary>
-    /// Runs every extraction, for every student, and keeps a card for each attempt. One per main window.
+    /// Runs every extraction, for every student, and keeps a card for each student's latest attempt. One per main window.
     /// The dialog is a view of <see cref="Cards"/> and shows and hides on <see cref="BusyChanged"/>.
     /// Not thread-safe: every call must come from the UI thread, which is where
     /// <see cref="Submissions.PrepareAsync"/> resumes.
