@@ -193,9 +193,15 @@ namespace Lab_Feedback_WPF.Services
             Directory.GetDirectories(studentFolder)
                 .Where(d => Path.GetFileName(d).StartsWith("submission_", StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The newest attempt folder by name, or null when the student has none.</summary>
+        /// <summary>
+        /// The newest attempt folder that holds a zip or any folder, or null when there is none. An attempt
+        /// with neither has nothing to unzip or keep, so it never hides an older attempt's zip.
+        /// </summary>
         private static string? LatestAttempt(string studentFolder) =>
-            AttemptFolders(studentFolder).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).LastOrDefault();
+            AttemptFolders(studentFolder)
+                .Where(a => Directory.GetFiles(a, "*.zip").Length > 0 || Directory.GetDirectories(a).Length > 0)
+                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .LastOrDefault();
 
         private static void MoveUpAndDeleteAttempts(string studentFolder, string latest)
         {
