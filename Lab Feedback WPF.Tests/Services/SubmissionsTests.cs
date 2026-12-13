@@ -227,6 +227,34 @@ public class SubmissionsTests
         Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
     }
 
+    [TestMethod]
+    public async Task Prepare_OlderAttemptCannotBeDeleted_NeverBringsItsContentBack()
+    {
+        Zip($"{OldAttempt}/old.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/Lab 9 New/Submission.cpp", "new");
+
+        using (new FileStream(Path.Combine(_student, OldAttempt, "old.zip"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await Submissions.PrepareAsync(_student, null);
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 9 New", assignments.Single().Name);
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "Lab 1")), "the older attempt never reaches the student folder");
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_NewestAttemptHoldsOnlyARar_KeepsItAndUnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/work.rar", "rar");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "work.rar")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+    }
+
     private string CreateFile(string relativePath)
     {
         var path = Path.Combine(_student, relativePath);
