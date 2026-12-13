@@ -70,6 +70,16 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public void CancellingTheLatestAttempt_ToastsThatItWasntUnzipped()
+    {
+        _vm.SelectedStudent = _ada;
+
+        _extractions.CancelAll();
+
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada's latest attempt wasn't unzipped. Select them again to finish it." }, _toasts);
+    }
+
+    [TestMethod]
     public void CancelAll_ToastsEveryAttemptLeftZipped()
     {
         _vm.SelectedStudent = _jane;
