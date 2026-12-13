@@ -152,7 +152,7 @@ public class ExtractionsTests
 
         Assert.IsTrue(unfinished.All(t => t.IsCancellationRequested), "both students' running and waiting attempts");
         CollectionAssert.AreEqual(new[] { Oct1 }, Names(await a), "the attempt that finished is kept");
-        Assert.AreEqual(0, (await b).Count);
+        Assert.AreEqual(0, (await b).Assignments.Count);
         CollectionAssert.AreEqual(new[] { true, false }, _busy);
         Assert.AreEqual(0, _owner.Cards.Count);
     }
