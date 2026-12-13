@@ -58,6 +58,23 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public void SelectingAStudentStillUnzipping_ListsThemAsSoonAsTheRunFinishes_EveryTime()
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var unzip = new FakeUnzip().Student("A", Oct1).Student("B", Oct5);
+            var vm = new MainWindowViewModel(new Extractions(unzip.Prepare));
+            vm.SelectedStudent = _ada;
+            vm.SelectedStudent = _bob;
+            vm.SelectedStudent = _ada;
+
+            unzip.Finish("A", Oct1);
+
+            Assert.AreEqual(1, vm.Assignments.Count, $"iteration {i}");
+        }
+    }
+
+    [TestMethod]
     public void CancellingTheLatestAttempt_ToastsThatItWasntUnzipped()
     {
         _vm.SelectedStudent = _ada;
