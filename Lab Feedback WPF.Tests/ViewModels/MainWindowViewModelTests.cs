@@ -10,7 +10,7 @@ namespace Lab_Feedback_WPF_Tests.ViewModels;
 [TestClass]
 public class MainWindowViewModelTests
 {
-    private readonly FakeUnzip _unzip = new FakeUnzip().Student("A", Oct1).Student("B", Oct5).Student("J", Oct1, Oct5);
+    private readonly FakeUnzip _unzip = new FakeUnzip().Student("A", Oct1).Student("B", Oct5).Student("J", Oct5);
     private readonly Student _ada = new("Ada", "Lovelace", "1", "A");
     private readonly Student _bob = new("Bob", "Babbage", "2", "B");
     private readonly Student _jane = new("Jane", "Smith", "3", "J");
@@ -21,15 +21,19 @@ public class MainWindowViewModelTests
     [TestInitialize]
     public void CreateViewModel()
     {
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
         _extractions = new Extractions(_unzip.Prepare);
         _vm = new MainWindowViewModel(_extractions);
         _vm.Toast += _toasts.Add;
     }
 
+    [TestCleanup]
+    public void RestoreSynchronizationContext() => SynchronizationContext.SetSynchronizationContext(null);
+
     private string[] Listed() => _vm.Assignments.Select(a => a.Name!).ToArray();
 
-    private void CancelJanes(string time) =>
-        _extractions.Cancel(_extractions.Cards.Single(c => c.Title == $"Smith, Jane · {time}"));
+    private void CancelJanes() =>
+        _extractions.Cancel(_extractions.Cards.Single(c => c.Title == "Smith, Jane · Oct 5, 10:00 AM"));
 
     [TestMethod]
     public void SelectingBWhileAUnzips_AKeepsRunning_AndAsAssignmentsNeverFillTheList()
@@ -58,41 +62,45 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
-    public void CancellingOneOfTwoAttempts_ToastsTheOneLeftZipped_AndListsWhatWasUnzipped()
+    public void SelectingAStudentStillUnzipping_ListsThemAsSoonAsTheRunFinishes_EveryTime()
     {
-        _vm.SelectedStudent = _jane;
+        for (var i = 0; i < 100; i++)
+        {
+            var unzip = new FakeUnzip().Student("A", Oct1).Student("B", Oct5);
+            var vm = new MainWindowViewModel(new Extractions(unzip.Prepare));
+            vm.SelectedStudent = _ada;
+            vm.SelectedStudent = _bob;
+            vm.SelectedStudent = _ada;
 
-        CancelJanes("Oct 1, 10:00 AM");
-        _unzip.Finish("J", Oct5);
+            unzip.Finish("A", Oct1);
 
-        CollectionAssert.AreEqual(new[] { "1 attempt wasn't unzipped. Select Smith, Jane again to finish them." }, _toasts);
-        CollectionAssert.AreEqual(new[] { Oct5 }, Listed());
+            Assert.AreEqual(1, vm.Assignments.Count, $"iteration {i}");
+        }
     }
 
     [TestMethod]
-    public void CancelAll_ToastsEveryAttemptLeftZipped()
+    public void CancellingTheLatestAttempt_ToastsThatItWasntUnzipped()
     {
-        _vm.SelectedStudent = _jane;
+        _vm.SelectedStudent = _ada;
 
         _extractions.CancelAll();
 
-        CollectionAssert.AreEqual(new[] { "2 attempts weren't unzipped. Select Smith, Jane again to finish them." }, _toasts);
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada's latest attempt wasn't unzipped. Select them again to finish it." }, _toasts);
     }
 
     [TestMethod]
     public void SelectingTheStudentAgainAfterACancel_FinishesThem_WithoutAToast()
     {
         _vm.SelectedStudent = _jane;
-        CancelJanes("Oct 1, 10:00 AM");
-        _unzip.Finish("J", Oct5);
+        CancelJanes();
         _toasts.Clear();
 
         _vm.SelectedStudent = _bob;
         _unzip.Finish("B", Oct5);
         _vm.SelectedStudent = _jane;
-        _unzip.Finish("J", Oct1);
+        _unzip.Finish("J", Oct5);
 
-        CollectionAssert.Contains(Listed(), Oct1, "the cancelled attempt was unzipped");
+        CollectionAssert.AreEqual(new[] { Oct5 }, Listed(), "the cancelled attempt was unzipped");
         Assert.AreEqual(0, _toasts.Count, "nothing is left zipped");
     }
 
@@ -102,8 +110,7 @@ public class MainWindowViewModelTests
         _vm.SelectedStudent = _jane;
         _vm.SelectedStudent = _bob;
 
-        CancelJanes("Oct 1, 10:00 AM");
-        _unzip.Finish("J", Oct5);
+        CancelJanes();
 
         Assert.AreEqual(0, _toasts.Count);
     }

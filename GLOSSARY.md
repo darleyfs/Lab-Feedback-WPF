@@ -17,11 +17,11 @@ _Avoid_: using "test" for a Practical's rubric row
 ## Submissions
 
 **Submission**:
-What a student turned in for one assignment, after unzipping and keeping only the latest attempt.
+What a student turned in for one assignment, after unzipping the latest attempt.
 _Avoid_: project, upload, attempt
 
 **Attempt**:
-One upload of a student's work for an assignment. A student may upload several; only the latest attempt of each assignment becomes the submission.
+One upload of a student's work for an assignment. A student may upload several; only the latest is unzipped, and its contents become the submission.
 _Avoid_: upload, try, submission
 
 **Extraction**:

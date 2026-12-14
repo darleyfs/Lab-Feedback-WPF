@@ -58,20 +58,6 @@ public class SubmissionsTests
     }
 
     [TestMethod]
-    public async Task Prepare_KeepsLatestAttempt_AndRemovesAttemptFolders()
-    {
-        Zip("submission_2026-10-01_10-00-00/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
-        Zip("submission_2026-10-05_10-00-00/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
-
-        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
-
-        Assert.AreEqual("PracticalShop", assignments.Single().Name);
-        Assert.AreEqual(AssignmentKind.Practical, assignments[0].Kind);
-        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
-        Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
-    }
-
-    [TestMethod]
     public async Task Prepare_ZippedAttempts_ThroughExtractions_KeepsTheLatest()
     {
         Zip("submission_1_at_2026-12-09_23-46-10/a.zip", ("Lab_2_Conversions/Lab 2/Lab 2/Submission.cpp", "first"));
@@ -86,12 +72,6 @@ public class SubmissionsTests
     private const string OldAttempt = "submission_2026-10-01_10-00-00";
     private const string NewAttempt = "submission_2026-10-05_10-00-00";
 
-    private void ZipTwoAttempts()
-    {
-        Zip($"{OldAttempt}/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
-        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
-    }
-
     private static CancellationTokenSource Cancelled()
     {
         var source = new CancellationTokenSource();
@@ -101,46 +81,203 @@ public class SubmissionsTests
 
     private bool ZipStillThere(string attempt, string zip) => File.Exists(Path.Combine(_student, attempt, zip));
 
-    [TestMethod]
-    public async Task Prepare_CancelAllDuringFirstAttempt_LeavesEveryZipOnDisk()
+    // ─── Only the latest attempt ──────────────────────────────────────────────
+
+    private bool AttemptFolderLeft() =>
+        Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_"));
+
+    private void ZipTwoDifferentAttempts()
     {
-        ZipTwoAttempts();
-        var cancelAll = new CancellationTokenSource();
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old only"), ("PracticalShop/PracticalShop.cpp", "old"));
+        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
+    }
 
-        var assignments = (await Submissions.PrepareAsync(_student,
-            () => new CancellingProgress(_ => cancelAll, onFirstUpdate: cts => cts.Cancel()))).Assignments;
+    [TestMethod]
+    public async Task Prepare_TwoZippedAttempts_UnzipsOnlyTheNewest_AndLeavesNoAttemptFolder()
+    {
+        ZipTwoDifferentAttempts();
+        var progress = new RecordingProgress();
 
-        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"), "the attempt being unzipped keeps its zip");
-        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the attempt never started keeps its zip");
+        var assignments = (await Submissions.PrepareAsync(_student, () => progress)).Assignments;
+
+        CollectionAssert.AreEqual(new[] { NewAttempt }, progress.Titles);
+        CollectionAssert.AreEqual(new[] { "PracticalShop" }, assignments.Select(a => a.Name).ToArray());
+        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "Lab 1")), "nothing of the older attempt is kept");
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_CorruptOlderZip_IsNeverOpened_SoThereIsNoErrorAndNoCard()
+    {
+        File.WriteAllText(CreateFile($"{OldAttempt}/a.zip"), "not a zip");
+        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
+        var progress = new RecordingProgress();
+
+        var assignments = (await Submissions.PrepareAsync(_student, () => progress)).Assignments;
+
+        CollectionAssert.AreEqual(new[] { NewAttempt }, progress.Titles);
+        Assert.AreEqual(0, progress.Failures);
+        Assert.AreEqual("PracticalShop", assignments.Single().Name);
+        Assert.IsFalse(AttemptFolderLeft(), "the older zipped attempt is deleted unopened");
+    }
+
+    [TestMethod]
+    public async Task Prepare_OlderAttemptAlreadyUnzipped_IsNotListedWhileTheNewestIsStillZipped()
+    {
+        Write($"{OldAttempt}/PracticalShop/PracticalShop.cpp", "old");
+        Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
+
+        var assignments = (await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            _ => Cancelled(), onFirstUpdate: _ => { }))).Assignments;
+
         Assert.AreEqual(0, assignments.Count);
     }
 
     [TestMethod]
-    public async Task Prepare_CancelledOlderAttempt_IsLeftAlone_AndTheNewerAttemptIsShown()
+    public async Task Prepare_CancellingTheNewestAttempt_LeavesEveryAttemptFolderAndZip()
     {
-        ZipTwoAttempts();
+        ZipTwoDifferentAttempts();
 
-        var assignments = (await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }))).Assignments;
+        var prepared = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            _ => Cancelled(), onFirstUpdate: _ => { }));
 
+        Assert.IsTrue(prepared.LatestAttemptLeftZipped);
         Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
-        Assert.AreEqual("new", File.ReadAllText(Submissions.Open(assignments.Single()).PrimaryFile!));
+        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "PracticalShop")));
     }
 
     [TestMethod]
-    public async Task Prepare_AfterACancel_ReportsTheAttemptLeftZipped_AndOpeningAgainFinishesTheJob()
+    public async Task Prepare_SelectingAgainAfterCancellingTheNewest_FinishesAndDeletesTheOlderAttempts()
     {
-        ZipTwoAttempts();
-        var cancelled = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            title => title == OldAttempt ? Cancelled() : new CancellationTokenSource(), onFirstUpdate: _ => { }));
+        ZipTwoDifferentAttempts();
+        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
+            _ => Cancelled(), onFirstUpdate: _ => { }));
 
         var finished = await Submissions.PrepareAsync(_student, null);
 
-        Assert.AreEqual(1, cancelled.AttemptsLeftZipped);
-        Assert.AreEqual(0, finished.AttemptsLeftZipped);
+        Assert.IsFalse(finished.LatestAttemptLeftZipped);
         Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "PracticalShop", "PracticalShop.cpp")));
         Assert.AreEqual("PracticalShop", finished.Assignments.Single().Name);
-        Assert.IsFalse(Directory.GetDirectories(_student).Any(d => Path.GetFileName(d).StartsWith("submission_")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "Lab 1")));
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_BadZipInTheNewestAttempt_DeletesNothing()
+    {
+        Zip($"{OldAttempt}/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
+        File.WriteAllText(CreateFile($"{NewAttempt}/b.zip"), "not a zip");
+
+        await Submissions.PrepareAsync(_student, null);
+
+        Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
+        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the bad zip stays so selecting again retries it");
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "PracticalShop")));
+    }
+
+    [TestMethod]
+    public async Task Prepare_NewestAttemptIsEmpty_UnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Directory.CreateDirectory(Path.Combine(_student, NewAttempt));
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(Directory.Exists(Path.Combine(_student, NewAttempt)), "a newer folder that is not an attempt stays");
+    }
+
+    [TestMethod]
+    public async Task Prepare_NewestAttemptHoldsOnlyAStrayFile_UnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/comment.txt", "late");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "comment.txt")), "a newer folder that is not an attempt stays");
+    }
+
+    [TestMethod]
+    public async Task Prepare_NoAttemptHoldsAZipOrAFolder_DeletesNothing()
+    {
+        Directory.CreateDirectory(Path.Combine(_student, OldAttempt));
+        Write($"{NewAttempt}/comment.txt", "late");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual(0, assignments.Count);
+        Assert.IsTrue(Directory.Exists(Path.Combine(_student, OldAttempt)));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "comment.txt")));
+    }
+
+    [TestMethod]
+    public async Task Prepare_FolderWhoseNameIsNotADate_IsNotAnAttempt()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "dated"));
+        Zip("submission_final/f.zip", ("Lab 9/Submission.cpp", "final"));
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsTrue(File.Exists(Path.Combine(_student, "submission_final", "f.zip")), "not unzipped, not deleted");
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+    }
+
+    [TestMethod]
+    public async Task Prepare_OlderAttemptCannotBeDeleted_NeverBringsItsContentBack()
+    {
+        Zip($"{OldAttempt}/old.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/Lab 9 New/Submission.cpp", "new");
+
+        using (new FileStream(Path.Combine(_student, OldAttempt, "old.zip"), FileMode.Open, FileAccess.Read, FileShare.None))
+            await Submissions.PrepareAsync(_student, null);
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 9 New", assignments.Single().Name);
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, "Lab 1")), "the older attempt never reaches the student folder");
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
+    public async Task Prepare_NewestAttemptHoldsOnlyARar_KeepsItAndUnzipsTheOlderOne()
+    {
+        Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
+        Write($"{NewAttempt}/work.rar", "rar");
+
+        var assignments = (await Submissions.PrepareAsync(_student, null)).Assignments;
+
+        Assert.AreEqual("Lab 1", assignments.Single().Name);
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "work.rar")));
+        Assert.IsFalse(Directory.Exists(Path.Combine(_student, OldAttempt)));
+    }
+
+    private string CreateFile(string relativePath)
+    {
+        var path = Path.Combine(_student, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path;
+    }
+
+    private sealed class RecordingProgress : IExtractionProgress
+    {
+        public List<string> Titles { get; } = new();
+        public int Failures { get; private set; }
+
+        public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
+        {
+            Titles.Add(title);
+            return new ExtractionOperationToken(CancellationToken.None);
+        }
+
+        public void UpdateOperation(string id, int current, string fileName) { }
+        public void CompleteOperation(string id) { }
+        public void FailOperation(string id, string message) => Failures++;
     }
 
     /// <summary>

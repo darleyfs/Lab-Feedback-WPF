@@ -25,8 +25,8 @@ namespace Lab_Feedback_WPF.Services
 
     /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
     /// <param name="Assignments">The assignments found, ordered by name.</param>
-    /// <param name="AttemptsLeftZipped">Attempt folders still holding a zip (cancelled, or a bad zip).</param>
-    public record PreparedStudent(List<Assignment> Assignments, int AttemptsLeftZipped);
+    /// <param name="LatestAttemptLeftZipped">True when the newest attempt still holds a zip (cancelled, or a bad zip).</param>
+    public record PreparedStudent(List<Assignment> Assignments, bool LatestAttemptLeftZipped);
 
     /// <summary>
     /// Everything that knows how a student's submissions sit on disk: zips, "submission_*"
@@ -46,44 +46,33 @@ namespace Lab_Feedback_WPF.Services
         // ─── Prepare ──────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Unzips the student's uploads, keeps only the latest attempt of each assignment, and
-        /// returns the assignments found. Changes the folder on disk.
+        /// Unzips the student's newest attempt (or the student folder when there are no attempts) and
+        /// returns the assignments found. Once the newest attempt holds no zip, its contents move into
+        /// the student folder, and it and the older attempts are deleted. Changes the folder on disk.
         /// <paramref name="createProgress"/> is only called when there is something to unzip.
         /// </summary>
         public static async Task<PreparedStudent> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
         {
-            if (!Directory.Exists(studentFolder)) return new PreparedStudent(new List<Assignment>(), 0);
+            if (!Directory.Exists(studentFolder)) return new PreparedStudent(new List<Assignment>(), false);
 
-            if (Directory.GetFiles(studentFolder, "*.zip", SearchOption.AllDirectories).Length > 0)
+            var latest = LatestAttempt(studentFolder);
+            var zipFolder = latest ?? studentFolder;
+            var zips = Directory.GetFiles(zipFolder, "*.zip");
+            if (zips.Length > 0)
             {
                 var progress = createProgress?.Invoke();
-                var attempts = AttemptFolders(studentFolder).OrderBy(d => d).ToList();
-                // Register every attempt before extracting any, so the dialog doesn't hide and show
-                // again between attempts.
-                var jobs = (attempts.Count > 0 ? attempts : new List<string> { studentFolder })
-                    .Select(folder => (Folder: folder, Zips: Directory.GetFiles(folder, "*.zip")))
-                    .Where(job => job.Zips.Length > 0)
-                    .Select(job =>
-                    {
-                        var id = Guid.NewGuid().ToString();
-                        return (job.Folder, job.Zips, Id: id,
-                            Token: progress?.AddOperation(id, Path.GetFileName(job.Folder), job.Zips.Length));
-                    })
-                    .ToList();
-
-                foreach (var job in jobs)
-                    await ExtractZipsAsync(job.Folder, job.Zips, job.Id, job.Token, progress);
+                var id = Guid.NewGuid().ToString();
+                var token = progress?.AddOperation(id, Path.GetFileName(zipFolder), zips.Length);
+                await ExtractZipsAsync(zipFolder, zips, id, token, progress);
             }
 
-            // An attempt still holding a zip wasn't fully unzipped (cancelled, or a bad zip).
-            // Leave every attempt alone until then: reducing now would let that older attempt win once
-            // it's unzipped later. Assignment discovery already picks the newest copy across attempts.
-            var attemptFolders = AttemptFolders(studentFolder).ToList();
-            var leftZipped = attemptFolders.Count(a => Directory.GetFiles(a, "*.zip").Length > 0);
-            if (attemptFolders.Count > 0 && leftZipped == 0)
-                KeepLatestAttempts(studentFolder);
+            // A zip left in the newest attempt means it was cancelled or had a bad zip: leave every
+            // attempt alone so selecting the student again finishes it.
+            var leftZipped = latest != null && Directory.GetFiles(latest, "*.zip").Length > 0;
+            if (latest != null && !leftZipped && MoveUpAndDeleteAttempts(studentFolder, latest))
+                latest = null;
 
-            return new PreparedStudent(FindAssignments(studentFolder), leftZipped);
+            return new PreparedStudent(FindAssignments(latest ?? studentFolder), leftZipped);
         }
 
         // ─── Open ─────────────────────────────────────────────────────────────
@@ -173,13 +162,7 @@ namespace Lab_Feedback_WPF.Services
         {
             var assignments = new List<Assignment>();
             SearchForAssignments(folder, assignments);
-
-            // The same assignment can appear more than once; keep the newest copy.
-            return assignments
-                .GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.OrderByDescending(a => AttemptDate(a.Folder)).First())
-                .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            return assignments.OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private static void SearchForAssignments(string folder, List<Assignment> assignments)
@@ -203,64 +186,55 @@ namespace Lab_Feedback_WPF.Services
 
         // ─── Attempts ("submission_<date>" folders) ───────────────────────────
 
-        private static IEnumerable<string> AttemptFolders(string studentFolder) =>
+        private static List<string> AttemptFolders(string studentFolder) =>
             Directory.GetDirectories(studentFolder)
-                .Where(d => Path.GetFileName(d).StartsWith("submission_", StringComparison.OrdinalIgnoreCase));
+                .Where(d => AttemptDate(Path.GetFileName(d)) != DateTime.MinValue)
+                .OrderBy(d => AttemptDate(Path.GetFileName(d)))
+                .ToList();
 
         /// <summary>
-        /// Moves the newest copy of each assignment out of the attempt folders into the student
-        /// folder, then deletes the attempt folders.
+        /// The newest attempt folder by date that holds a zip or any folder, or null when there is none. An
+        /// attempt with neither has nothing to unzip or keep, so it never hides an older attempt's zip.
         /// </summary>
-        private static void KeepLatestAttempts(string studentFolder)
+        private static string? LatestAttempt(string studentFolder) =>
+            AttemptFolders(studentFolder)
+                .LastOrDefault(a => Directory.GetFiles(a, "*.zip").Length > 0 || Directory.GetDirectories(a).Length > 0);
+
+        /// <summary>
+        /// Deletes the attempts dated before <paramref name="latest"/>, moves its contents into the student
+        /// folder, then deletes it. Newer attempt folders are left alone. Returns false, with the latest attempt
+        /// untouched where it can be retried, when an older attempt cannot be deleted or the move fails.
+        /// </summary>
+        private static bool MoveUpAndDeleteAttempts(string studentFolder, string latest)
         {
-            var attempts = AttemptFolders(studentFolder)
-                .Select(attempt => (Date: AttemptDate(attempt), Folder: attempt, Assignments: Directory
-                    .GetDirectories(attempt, "*", SearchOption.AllDirectories)
-                    .Where(d =>
-                    {
-                        var name = Path.GetFileName(d);
-                        return IsAssignmentFolderName(name)
-                            && !d.Split(Path.DirectorySeparatorChar).Any(p => p.StartsWith("."))
-                            && !name.EndsWith(".tlog");
-                    })
-                    .ToList()))
-                .ToList();
-
-            var latestPerAssignment = attempts
-                .SelectMany(a => a.Assignments.Select(folder => (a.Date, Folder: folder)))
-                .GroupBy(x => Path.GetFileName(x.Folder), StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.OrderByDescending(x => x.Date).First().Folder)
-                .ToList();
-
-            foreach (var assignmentFolder in latestPerAssignment)
+            try
             {
-                var name = Path.GetFileName(assignmentFolder);
-                var destination = Path.Combine(studentFolder, name);
+                foreach (var older in AttemptFolders(studentFolder).TakeWhile(a => a != latest))
+                    Directory.Delete(older, recursive: true);
 
-                try
+                foreach (var entry in Directory.GetFileSystemEntries(latest))
                 {
-                    if (Directory.Exists(destination))
-                        Directory.Delete(destination, recursive: true);
+                    var destination = Path.Combine(studentFolder, Path.GetFileName(entry));
+                    if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+                    else File.Delete(destination);
 
-                    Directory.Move(assignmentFolder, destination);
+                    if (Directory.Exists(entry)) Directory.Move(entry, destination);
+                    else File.Move(entry, destination);
                 }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Error moving {name}: {ex.Message}");
-                }
+
+                Directory.Delete(latest, recursive: true);
+                return true;
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
             }
 
-            foreach (var attempt in attempts)
-            {
-                try
-                {
-                    Directory.Delete(attempt.Folder, recursive: true);
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Error deleting {Path.GetFileName(attempt.Folder)}: {ex.Message}");
-                }
-            }
+            return false;
         }
 
         internal static DateTime AttemptDate(string? folderPath)
