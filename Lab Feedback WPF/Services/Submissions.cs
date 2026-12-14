@@ -276,6 +276,8 @@ namespace Lab_Feedback_WPF.Services
                     try
                     {
                         await ExtractZipAsync(zipFiles[i], folder, token?.CancellationToken ?? CancellationToken.None);
+                        // ✕ can land after the last entry was checked but before this continuation runs.
+                        token?.CancellationToken.ThrowIfCancellationRequested();
                         File.Delete(zipFiles[i]);
                         progress?.UpdateOperation(operationId, i + 1, $"Done: {fileName}");
                     }
