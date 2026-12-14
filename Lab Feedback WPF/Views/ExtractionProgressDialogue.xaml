@@ -22,8 +22,7 @@
         <Button DockPanel.Dock="Bottom"
                 Content="Cancel All"
                 HorizontalAlignment="Right"
-                Width="90"
-                Height="26"
+                Padding="8,4"
                 Margin="0,12,0,0"
                 Click="CancelAllButton_Click"/>
 
