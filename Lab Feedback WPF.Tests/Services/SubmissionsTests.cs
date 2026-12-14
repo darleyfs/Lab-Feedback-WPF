@@ -194,6 +194,19 @@ public class SubmissionsTests
         }
     }
 
+    [TestMethod]
+    public async Task Prepare_BadZip_EndsItsCardAsFailed()
+    {
+        File.WriteAllText(CreateFile("bad.zip"), "not a zip");
+        var owner = new Extractions();
+        ExtractionCard? card = null;
+        owner.Cards.CollectionChanged += (_, e) => card ??= e.NewItems?.Cast<ExtractionCard>().FirstOrDefault();
+
+        await owner.PrepareAsync(_student, "Lovelace, Ada");
+
+        Assert.AreEqual(CardStatus.Failed, card!.Status);
+    }
+
     /// <summary>Holds every await continuation until the test runs it, so a test decides what happens first.</summary>
     private sealed class QueuedSynchronizationContext : SynchronizationContext
     {
