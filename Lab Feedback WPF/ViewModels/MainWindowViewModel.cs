@@ -232,6 +232,7 @@ namespace Lab_Feedback_WPF.ViewModels
 
         private async void LoadStudentAsync(Student? student)
         {
+            Assignments.Clear();
             if (student?.Folder == null) return;
 
             var prepared = await _extractions.PrepareAsync(student.Folder, student.FullName);

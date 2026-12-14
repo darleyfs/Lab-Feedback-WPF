@@ -264,6 +264,7 @@ namespace Lab_Feedback_WPF.Services
         private static async Task ExtractZipsAsync(string folder, string[] zipFiles, string operationId,
             ExtractionOperationToken? token, IExtractionProgress? progress)
         {
+            string? firstError = null;
             try
             {
                 for (var i = 0; i < zipFiles.Length; i++)
@@ -276,6 +277,8 @@ namespace Lab_Feedback_WPF.Services
                     try
                     {
                         await ExtractZipAsync(zipFiles[i], folder, token?.CancellationToken ?? CancellationToken.None);
+                        // ✕ can land after the last entry was checked but before this continuation runs.
+                        token?.CancellationToken.ThrowIfCancellationRequested();
                         File.Delete(zipFiles[i]);
                         progress?.UpdateOperation(operationId, i + 1, $"Done: {fileName}");
                     }
@@ -285,12 +288,14 @@ namespace Lab_Feedback_WPF.Services
                     }
                     catch (Exception ex)
                     {
+                        firstError ??= ex.Message;
                         progress?.UpdateOperation(operationId, i + 1, $"Error: {ex.Message}");
                         await Task.Delay(1000);
                     }
                 }
 
-                progress?.CompleteOperation(operationId);
+                if (firstError == null) progress?.CompleteOperation(operationId);
+                else progress?.FailOperation(operationId, firstError);
             }
             catch (Exception ex)
             {

@@ -50,6 +50,18 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public void SelectingANewStudent_ClearsThePreviousListAtOnce()
+    {
+        _vm.SelectedStudent = _ada;
+        _unzip.Finish("A", Oct1);
+        CollectionAssert.AreEqual(new[] { Oct1 }, Listed());
+
+        _vm.SelectedStudent = _bob;
+
+        Assert.AreEqual(0, _vm.Assignments.Count, "B is still unzipping");
+    }
+
+    [TestMethod]
     public void SelectingAStudentStillUnzipping_AwaitsTheSameRun()
     {
         _vm.SelectedStudent = _ada;
