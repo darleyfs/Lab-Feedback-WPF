@@ -165,6 +165,54 @@ public class SubmissionsTests
     }
 
     [TestMethod]
+    public void Prepare_CancelledAfterTheZipUnzipped_KeepsTheZip()
+    {
+        var big = new byte[20_000_000];
+        new Random(1).NextBytes(big);
+        var zip = CreateFile("work.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            using var entry = archive.CreateEntry("PracticalShop/big.bin", CompressionLevel.NoCompression).Open();
+            entry.Write(big);
+        }
+        var ui = new QueuedSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            var owner = new Extractions();
+            var run = owner.PrepareAsync(_student, "Lovelace, Ada");
+            ui.WaitForPost();
+
+            owner.Cancel(owner.Cards.Single());
+            ui.PumpUntilCompleted(run);
+
+            Assert.IsTrue(File.Exists(zip), "a card that says Cancelled keeps its zip");
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+    }
+
+    /// <summary>Holds every await continuation until the test runs it, so a test decides what happens first.</summary>
+    private sealed class QueuedSynchronizationContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Run, object? State)> _posts = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posts.Add((d, state));
+
+        public void WaitForPost() => Assert.IsTrue(SpinWait.SpinUntil(() => _posts.Count > 0, 10_000));
+
+        public void PumpUntilCompleted(Task task)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (!task.IsCompleted && DateTime.UtcNow < deadline)
+                if (_posts.TryTake(out var post, 50)) post.Run(post.State);
+            Assert.IsTrue(task.IsCompleted);
+        }
+    }
+
+    [TestMethod]
     public async Task Prepare_BadZipInTheNewestAttempt_DeletesNothing()
     {
         Zip($"{OldAttempt}/a.zip", ("PracticalShop/PracticalShop.cpp", "old"));
