@@ -10,10 +10,10 @@
     ResizeMode="NoResize"
     WindowStartupLocation="CenterOwner">
 
-    <DockPanel Margin="16">
+    <DockPanel>
 
         <TextBlock DockPanel.Dock="Top"
-                   Margin="0,0,0,12"
+                   Margin="16,16,16,12"
                    Text="{Binding Running, StringFormat=Running: {0}}"
                    FontSize="13"
                    FontWeight="SemiBold"
@@ -23,7 +23,7 @@
                 Content="Cancel All"
                 HorizontalAlignment="Right"
                 Padding="8,4"
-                Margin="0,12,0,0"
+                Margin="16,12,16,16"
                 Click="CancelAllButton_Click"/>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="480">
@@ -34,11 +34,11 @@
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderThickness" Value="0,1,0,0"/>
-                                    <Setter Property="Padding" Value="0,12"/>
+                                    <Setter Property="Padding" Value="16,12"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
                                             <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="Padding" Value="0,0,0,12"/>
+                                            <Setter Property="Padding" Value="16,0,16,12"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
