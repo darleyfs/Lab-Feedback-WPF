@@ -186,6 +186,7 @@ public class FeedbackSheetTests
 
         Tick(sheet, "Violates external resource policy");
         StringAssert.Contains(sheet.DefaultRemarks("Ada"), "External Research Use Policy");
+        StringAssert.Contains(sheet.DefaultRemarks("Ada"), "no resubmissions are allowed");
 
         Tick(sheet, "Bad submission");
         StringAssert.StartsWith(sheet.DefaultRemarks("Ada"), "<p>Hey Ada,</p>");

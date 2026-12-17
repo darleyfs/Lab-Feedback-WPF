@@ -169,7 +169,8 @@ namespace Lab_Feedback_WPF.Models
             };
             return $"<p>Unfortunately, this assignment contains {found} the External Research Use Policy " +
                 "outlines as not being usable within the course. " +
-                "As a result, you will receive a 0 for this assignment.</p>\n\n" +
+                "As a result, you will receive a 0 for this assignment. " +
+                "Please note that once an assignment has been graded, no resubmissions are allowed.</p>\n\n" +
                 "<p>Doug</p>";
         }
 
