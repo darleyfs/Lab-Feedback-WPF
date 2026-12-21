@@ -42,12 +42,13 @@ namespace Lab_Feedback_WPF.ViewModels
         public GradingViewModel GradingVM { get; } = new();
         public GradeOverviewViewModel GradeOverviewVM { get; } = new();
 
-        public MainWindowViewModel(Extractions extractions)
+        public MainWindowViewModel(Extractions extractions, MarkerSet? markerSet = null, string? markerSetError = null)
         {
             _extractions = extractions;
             _violationColor = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"));
             _markerColor = _violationColor;
-            (_markerSet, _markerSetError) = MarkerSet.LoadConfigured();
+            _markerSet = markerSet;
+            _markerSetError = markerSetError;
 
             OpenFolderCommand = new RelayCommand(OpenFolder);
             RefreshCommand = new RelayCommand(Refresh, () => _lastOpenedPath != null);
@@ -94,7 +95,7 @@ namespace Lab_Feedback_WPF.ViewModels
                 if (value != null)
                 {
                     value.IsSelected = true;
-                    SelectedFileContent = File.ReadAllText(value.FilePath);
+                    SelectedFileContent = value.File.Code;
                     IsEmptyState = false;
                     IsGradeOverviewVisible = false;
                 }
@@ -255,42 +256,23 @@ namespace Lab_Feedback_WPF.ViewModels
 
             if (assignment?.Name == null || assignment.Folder == null) return;
 
-            var submission = Submissions.Open(assignment);
+            var submission = Submissions.Open(assignment, _markerSet);
+            _violations = submission.Violations;
+            _markers = submission.Markers;
 
             foreach (var file in submission.StudentFiles)
                 FileTabs.Add(new FileTabViewModel(file));
+            SelectedTab = FileTabs.FirstOrDefault(t => t.File == submission.PrimaryFile);
 
             StatusBuilds = submission.BuildLog?.Count.ToString() ?? "Missing";
             StatusScore = submission.BuildLog?.LastOrDefault()?.Number.ToString() ?? "N/A";
             StatusOutputLog = submission.HasOutputLog ? "Found" : "Missing";
 
-            foreach (var problem in submission.Problems)
-                MessageBox.Show(problem, assignment.Name);
-
-            if (submission.PrimaryFile != null)
-            {
-                SelectedFileContent = File.ReadAllText(submission.PrimaryFile);
-                IsEmptyState = false;
-
-                var matchingTab = FileTabs.FirstOrDefault(t => t.FilePath == submission.PrimaryFile);
-                if (matchingTab != null)
-                {
-                    if (_selectedTab != null) _selectedTab.IsSelected = false;
-                    _selectedTab = matchingTab;
-                    matchingTab.IsSelected = true;
-                    OnPropertyChanged(nameof(SelectedTab));
-                }
-            }
-
-            var studentCode = submission.StudentFiles
-                .Where(File.Exists)
-                .Select(f => KeyValuePair.Create(f, File.ReadAllText(f)))
-                .ToList();
-            _violations = ViolationCheck.Check(studentCode);
             GradingVM.LoadResults(submission.Results ?? new LabResults(), _selectedStudent, submission.IsUntested,
-                _violations.Terms.Select(ViolationCheck.Describe).ToList());
-            _markers = _markerSet != null ? MarkerCheck.Check(studentCode, _markerSet) : ViolationReport.Empty;
-            ShowViolations();
+                submission.ViolationNames);
+
+            if (submission.Problems.Count > 0)
+                Toast?.Invoke($"{assignment.Name}: {string.Join(" ", submission.Problems)}");
         }
 
         private void ClearFileTabs()
@@ -314,7 +296,7 @@ namespace Lab_Feedback_WPF.ViewModels
         private void ShowViolations()
         {
             ViolationLines = _selectedTab != null
-                ? _violations.LinesIn(_selectedTab.FilePath).Union(_markers.LinesIn(_selectedTab.FilePath)).ToList()
+                ? _violations.LinesIn(_selectedTab.File.Path).Union(_markers.LinesIn(_selectedTab.File.Path)).ToList()
                 : Array.Empty<int>();
             MarkerStatus = _markerSet == null ? (_markerSetError != null ? "Error" : "Off") : _markers.Total.ToString();
             MarkerTooltip = _markerSetError

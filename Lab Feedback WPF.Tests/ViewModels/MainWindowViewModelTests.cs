@@ -89,6 +89,27 @@ public class MainWindowViewModelTests
         Assert.IsFalse(_vm.IsGradeOverviewVisible);
     }
 
+    [TestMethod]
+    public void OpeningAnAssignmentWithNoStudentFiles_ToastsTheProblem_AndStaysEmpty()
+    {
+        _vm.SelectedAssignment = Lab2(("Utility.h", ""));
+
+        Assert.IsTrue(_vm.IsEmptyState);
+        CollectionAssert.AreEqual(new[] { "Lab 2: There may be a problem with the folder structure." }, _toasts);
+    }
+
+    [TestMethod]
+    public void Markers_ShowInTheStatusBar_AndNeverReachTheFeedback()
+    {
+        var vm = new MainWindowViewModel(_extractions, MarkerSet.Parse("""{ "markers": { "bx": "Lab 2" } }"""));
+
+        vm.SelectedAssignment = Lab2(("Submission.cpp", "int total_bx = 1;"));
+
+        Assert.AreEqual("1", vm.MarkerStatus);
+        CollectionAssert.AreEqual(new[] { 1 }, vm.ViolationLines.ToArray());
+        Assert.IsFalse(vm.GradingVM.GenerateFeedbackHtml().Contains("bx"));
+    }
+
     // ─── Selecting a student ──────────────────────────────────────────────────
 
     [TestMethod]

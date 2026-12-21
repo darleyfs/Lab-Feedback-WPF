@@ -25,7 +25,8 @@ namespace Lab_Feedback_WPF
 
             _extractions.BusyChanged += ShowExtractions;
             Closing += (_, _) => _extractions.CancelAll();
-            _vm = new MainWindowViewModel(_extractions);
+            var (markerSet, markerSetError) = MarkerSet.LoadConfigured();
+            _vm = new MainWindowViewModel(_extractions, markerSet, markerSetError);
             DataContext = _vm;
 
             _gradingView = new GradingView { DataContext = _vm.GradingVM };

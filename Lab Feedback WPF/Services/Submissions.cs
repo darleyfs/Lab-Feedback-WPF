@@ -6,6 +6,12 @@ using System.Text.RegularExpressions;
 
 namespace Lab_Feedback_WPF.Services
 {
+    /// <summary>A file the student wrote, with its code as it was when the submission was opened.</summary>
+    public record StudentFile(string Path, string Code)
+    {
+        public string Name => System.IO.Path.GetFileName(Path);
+    }
+
     /// <summary>What <see cref="Submissions.Open"/> found for one submission.</summary>
     /// <param name="StudentFiles">Source files the student wrote; starter files are left out.</param>
     /// <param name="PrimaryFile">The student file to show first, or null if there are no student files.</param>
@@ -14,14 +20,22 @@ namespace Lab_Feedback_WPF.Services
     /// <param name="HasOutputLog">True when the submission includes an output.log.</param>
     /// <param name="Problems">Messages for the grader, e.g. an unreadable results.json.</param>
     /// <param name="IsUntested">True when results.json or output.log is missing. An unreadable results.json does not count.</param>
+    /// <param name="Violations">The violations in the student files.</param>
+    /// <param name="Markers">The markers in the student files; empty when no marker set was given. Never part of the feedback.</param>
     public record OpenedSubmission(
-        IReadOnlyList<string> StudentFiles,
-        string? PrimaryFile,
+        IReadOnlyList<StudentFile> StudentFiles,
+        StudentFile? PrimaryFile,
         LabResults? Results,
         IReadOnlyList<BuildLogEntry>? BuildLog,
         bool HasOutputLog,
         IReadOnlyList<string> Problems,
-        bool IsUntested);
+        bool IsUntested,
+        ViolationReport Violations,
+        ViolationReport Markers)
+    {
+        /// <summary>How the remarks name each violation (HTML).</summary>
+        public IReadOnlyList<string> ViolationNames => Violations.Terms.Select(ViolationCheck.Describe).ToList();
+    }
 
     /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
     /// <param name="Assignments">The assignments found, ordered by name.</param>
@@ -77,7 +91,8 @@ namespace Lab_Feedback_WPF.Services
 
         // ─── Open ─────────────────────────────────────────────────────────────
 
-        public static OpenedSubmission Open(Assignment assignment)
+        /// <param name="markerSet">The section codes to look for, or null to skip the marker check.</param>
+        public static OpenedSubmission Open(Assignment assignment, MarkerSet? markerSet = null)
         {
             var problems = new List<string>();
             var name = assignment.Name ?? string.Empty;
@@ -86,7 +101,8 @@ namespace Lab_Feedback_WPF.Services
             if (folder == null || !Directory.Exists(folder))
             {
                 problems.Add("There may be a problem with the folder structure.");
-                return new OpenedSubmission(Array.Empty<string>(), null, null, null, false, problems, false);
+                return new OpenedSubmission(Array.Empty<StudentFile>(), null, null, null, false, problems, false,
+                    ViolationReport.Empty, ViolationReport.Empty);
             }
 
             var starterFiles = new HashSet<string>(StarterFiles, StringComparer.OrdinalIgnoreCase);
@@ -100,6 +116,7 @@ namespace Lab_Feedback_WPF.Services
             var studentFiles = new[] { "*.h", "*.cpp", "*.hpp" }
                 .SelectMany(pattern => Directory.GetFiles(folder, pattern, SearchOption.AllDirectories))
                 .Where(f => !starterFiles.Contains(Path.GetFileName(f)))
+                .Select(f => new StudentFile(f, File.ReadAllText(f)))
                 .ToList();
 
             var primaryFile = PrimaryFile(assignment, studentFiles);
@@ -114,14 +131,17 @@ namespace Lab_Feedback_WPF.Services
             var buildLogPath = FindFile(folder, "hdkvkt.txt");
             var buildLog = buildLogPath == null ? null : ParseBuildLog(buildLogPath);
 
+            var code = studentFiles.Select(f => KeyValuePair.Create(f.Path, f.Code)).ToList();
             return new OpenedSubmission(studentFiles, primaryFile, results, buildLog, hasOutputLog, problems,
-                IsUntested: resultsPath == null || !hasOutputLog);
+                IsUntested: resultsPath == null || !hasOutputLog,
+                Violations: ViolationCheck.Check(code),
+                Markers: markerSet == null ? ViolationReport.Empty : MarkerCheck.Check(code, markerSet));
         }
 
-        private static string? PrimaryFile(Assignment assignment, List<string> studentFiles)
+        private static StudentFile? PrimaryFile(Assignment assignment, List<StudentFile> studentFiles)
         {
-            string? Named(string fileName) =>
-                studentFiles.FirstOrDefault(f => Path.GetFileName(f).Equals(fileName, StringComparison.OrdinalIgnoreCase));
+            StudentFile? Named(string fileName) =>
+                studentFiles.FirstOrDefault(f => f.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase));
 
             var name = assignment.Name ?? string.Empty;
             var preferred = assignment.Kind == AssignmentKind.Lab
