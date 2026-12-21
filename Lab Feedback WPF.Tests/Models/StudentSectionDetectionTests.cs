@@ -62,4 +62,26 @@ public class StudentSectionDetectionTests
         Assert.AreEqual(1, students.Count);
         Assert.AreEqual("01", students[0].Section);
     }
+
+    [TestMethod]
+    public void GetStudentsFromFolders_StrayFolder_IsSkipped_AndEveryoneElseLoads()
+    {
+        foreach (var folder in new[] { "01/Adams_Amy-0001", "01/Extras", "01/Zed_Zoe-0003", "02/Young_Yan-0004" })
+            Directory.CreateDirectory(Path.Combine(_root, folder));
+
+        var students = Student.GetStudentsFromFolders(_root);
+
+        CollectionAssert.AreEquivalent(new[] { "Adams", "Zed", "Young" }, students.Select(s => s.LastName).ToArray());
+    }
+
+    [TestMethod]
+    public void GetStudentsFromFolders_HyphenatedFirstName_KeepsTheNameAndTheId()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "01", "Baker_Mary-Jane-0002"));
+
+        var student = Student.GetStudentsFromFolders(_root).Single();
+
+        Assert.AreEqual("Mary-Jane", student.FirstName);
+        Assert.AreEqual("0002", student.IdNumber);
+    }
 }
