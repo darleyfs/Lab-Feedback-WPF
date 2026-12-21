@@ -28,12 +28,68 @@ public class MainWindowViewModelTests
     }
 
     [TestCleanup]
-    public void RestoreSynchronizationContext() => SynchronizationContext.SetSynchronizationContext(null);
+    public void Cleanup()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        if (_folder != null) Directory.Delete(Path.GetDirectoryName(_folder)!, recursive: true);
+    }
 
     private string[] Listed() => _vm.Assignments.Select(a => a.Name!).ToArray();
 
     private void CancelJanes() =>
         _extractions.Cancel(_extractions.Cards.Single(c => c.Title == "Smith, Jane · Oct 5, 10:00 AM"));
+
+    // ─── Opening an assignment ────────────────────────────────────────────────
+
+    private string? _folder;
+
+    private Assignment Lab2(params (string File, string Text)[] files)
+    {
+        _folder = Path.Combine(Path.GetTempPath(), $"open_assignment_test_{Guid.NewGuid():N}", "Lab 2");
+        Directory.CreateDirectory(_folder);
+        foreach (var (file, text) in files)
+            File.WriteAllText(Path.Combine(_folder, file), text);
+        return new Assignment("Lab 2", _folder);
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignment_ShowsItsPrimaryFile()
+    {
+        _vm.SelectedAssignment = Lab2(("Other.h", "int other;"), ("Submission.cpp", "auto x = 1;"));
+
+        Assert.AreEqual("Submission.cpp", _vm.SelectedTab!.FileName);
+        Assert.IsTrue(_vm.SelectedTab.IsSelected);
+        Assert.AreEqual("auto x = 1;", _vm.SelectedFileContent);
+        Assert.IsFalse(_vm.IsEmptyState);
+        Assert.AreEqual(2, _vm.FileTabs.Count);
+        Assert.AreEqual(1, _vm.ViolationCount);
+        CollectionAssert.AreEqual(new[] { 1 }, _vm.ViolationLines.ToArray());
+    }
+
+    [TestMethod]
+    public void SwitchingTabs_ShowsThatFilesCodeAndViolations()
+    {
+        _vm.SelectedAssignment = Lab2(("Other.h", "int a;\ngoto b;"), ("Submission.cpp", "auto x = 1;"));
+        var opened = _vm.SelectedTab!;
+
+        _vm.SelectedTab = _vm.FileTabs.Single(t => t.FileName == "Other.h");
+
+        Assert.IsFalse(opened.IsSelected);
+        Assert.AreEqual("int a;\ngoto b;", _vm.SelectedFileContent);
+        CollectionAssert.AreEqual(new[] { 2 }, _vm.ViolationLines.ToArray());
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignment_HidesTheGradeOverview()
+    {
+        _vm.IsGradeOverviewVisible = true;
+
+        _vm.SelectedAssignment = Lab2(("Submission.cpp", "int x = 1;"));
+
+        Assert.IsFalse(_vm.IsGradeOverviewVisible);
+    }
+
+    // ─── Selecting a student ──────────────────────────────────────────────────
 
     [TestMethod]
     public void SelectingBWhileAUnzips_AKeepsRunning_AndAsAssignmentsNeverFillTheList()
