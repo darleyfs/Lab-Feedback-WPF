@@ -2,6 +2,16 @@
 
 A grading tool for PG1 assignments: it reads the autograder's results for each student's Lab or Practical, lets the grader adjust the score, and produces the HTML feedback the student receives.
 
+## Classes
+
+**Class folder**:
+The folder the grader opens. It holds one folder per section, or the student folders themselves when there are no sections, plus the class-wide reschedule CSVs.
+_Avoid_: root folder, path
+
+**Section**:
+One group of students within a class, named after its folder, such as `01`. Section `00` is on campus and every other section is online.
+_Avoid_: using "section" for a rubric row
+
 ## Assignments
 
 **Lab**:

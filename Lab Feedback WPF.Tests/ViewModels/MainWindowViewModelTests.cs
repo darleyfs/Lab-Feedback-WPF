@@ -126,4 +126,23 @@ public class MainWindowViewModelTests
 
         Assert.AreEqual(0, _toasts.Count);
     }
+
+    [TestMethod]
+    public void LoadingAClassFolder_ListsTheStudents_AndToastsWhatItSkipped()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"class_folder_vm_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(root, "01", "Adams_Amy-0001"));
+        Directory.CreateDirectory(Path.Combine(root, "01", "Extras"));
+        try
+        {
+            _vm.LoadFolder(root);
+
+            Assert.AreEqual("Adams, Amy", _vm.Students.Single().FullName);
+            StringAssert.Contains(_toasts.Single(), Path.Combine("01", "Extras"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

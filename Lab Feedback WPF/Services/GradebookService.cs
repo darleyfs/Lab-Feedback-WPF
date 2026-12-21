@@ -107,10 +107,19 @@ namespace Lab_Feedback_WPF.Services
                 .ToList();
         }
 
-        private static List<string> GetGradebookFiles(string folder) =>
-            Directory.GetFiles(folder, "*.csv", SearchOption.TopDirectoryOnly)
-                .Where(f => Path.GetFileName(f).Contains("gradebook", StringComparison.OrdinalIgnoreCase))
-                .ToList();
+        private static List<string> GetGradebookFiles(string folder)
+        {
+            try
+            {
+                return Directory.GetFiles(folder, "*.csv", SearchOption.TopDirectoryOnly)
+                    .Where(f => Path.GetFileName(f).Contains("gradebook", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new List<string>();
+            }
+        }
 
         private static bool IsRescheduleHeader(string[] fields) =>
             fields.Contains("Student Name") && fields.Any(f => f.Contains("Student ID"));
