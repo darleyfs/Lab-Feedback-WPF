@@ -113,14 +113,23 @@ namespace Lab_Feedback_WPF.Services
                 starterFiles.Add(name.Replace(" ", "") + ".cpp");
             }
 
-            var studentFiles = new[] { "*.h", "*.cpp", "*.hpp" }
+            var studentFiles = new List<StudentFile>();
+            foreach (var file in new[] { "*.h", "*.cpp", "*.hpp" }
                 .SelectMany(pattern => Directory.GetFiles(folder, pattern, SearchOption.AllDirectories))
-                .Where(f => !starterFiles.Contains(Path.GetFileName(f)))
-                .Select(f => new StudentFile(f, File.ReadAllText(f)))
-                .ToList();
+                .Where(f => !starterFiles.Contains(Path.GetFileName(f))))
+            {
+                try
+                {
+                    studentFiles.Add(new StudentFile(file, File.ReadAllText(file)));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    problems.Add($"{Path.GetFileName(file)} could not be read, so it wasn't checked for violations.");
+                }
+            }
 
             var primaryFile = PrimaryFile(assignment, studentFiles);
-            if (primaryFile == null)
+            if (primaryFile == null && problems.Count == 0)
                 problems.Add("There may be a problem with the folder structure.");
 
             var resultsPath = FindFile(folder, "results.json");
@@ -129,7 +138,7 @@ namespace Lab_Feedback_WPF.Services
             var hasOutputLog = FindFile(folder, "output.log") != null;
 
             var buildLogPath = FindFile(folder, "hdkvkt.txt");
-            var buildLog = buildLogPath == null ? null : ParseBuildLog(buildLogPath);
+            var buildLog = buildLogPath == null ? null : ParseBuildLog(buildLogPath, problems);
 
             var code = studentFiles.Select(f => KeyValuePair.Create(f.Path, f.Code)).ToList();
             return new OpenedSubmission(studentFiles, primaryFile, results, buildLog, hasOutputLog, problems,
@@ -159,19 +168,29 @@ namespace Lab_Feedback_WPF.Services
             {
                 return JsonSerializer.Deserialize<LabResults>(File.ReadAllText(path));
             }
-            catch (JsonException)
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {
                 problems.Add("The autograder's results.json could not be read.");
                 return null;
             }
         }
 
-        private static List<BuildLogEntry> ParseBuildLog(string path) =>
-            File.ReadAllLines(path)
-                .Select(line => line.Split(" - "))
-                .Where(parts => parts.Length == 2 && int.TryParse(parts[1], out _))
-                .Select(parts => new BuildLogEntry(parts[0], int.Parse(parts[1])))
-                .ToList();
+        private static List<BuildLogEntry>? ParseBuildLog(string path, List<string> problems)
+        {
+            try
+            {
+                return File.ReadAllLines(path)
+                    .Select(line => line.Split(" - "))
+                    .Where(parts => parts.Length == 2 && int.TryParse(parts[1], out _))
+                    .Select(parts => new BuildLogEntry(parts[0], int.Parse(parts[1])))
+                    .ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                problems.Add("The build log could not be read.");
+                return null;
+            }
+        }
 
         private static string? FindFile(string folder, string fileName) =>
             Directory.GetFiles(folder, fileName, SearchOption.AllDirectories).FirstOrDefault();

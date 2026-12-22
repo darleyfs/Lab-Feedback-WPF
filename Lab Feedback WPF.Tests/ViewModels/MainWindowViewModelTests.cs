@@ -92,10 +92,28 @@ public class MainWindowViewModelTests
     [TestMethod]
     public void OpeningAnAssignmentWithNoStudentFiles_ToastsTheProblem_AndStaysEmpty()
     {
+        _vm.SelectedStudent = _ada;
+        _vm.IsGradeOverviewVisible = true;
+
         _vm.SelectedAssignment = Lab2(("Utility.h", ""));
 
         Assert.IsTrue(_vm.IsEmptyState);
-        CollectionAssert.AreEqual(new[] { "Lab 2: There may be a problem with the folder structure." }, _toasts);
+        Assert.IsFalse(_vm.IsGradeOverviewVisible);
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada · Lab 2: There may be a problem with the folder structure." }, _toasts);
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignmentWithALockedFile_OpensTheRest_AndToastsItsName()
+    {
+        _vm.SelectedStudent = _ada;
+        var assignment = Lab2(("Other.h", "goto a;"), ("Submission.cpp", "auto x = 1;"));
+
+        using (new FileStream(Path.Combine(_folder!, "Other.h"), FileMode.Open, FileAccess.Read, FileShare.None))
+            _vm.SelectedAssignment = assignment;
+
+        Assert.AreEqual("auto x = 1;", _vm.SelectedFileContent);
+        Assert.AreEqual("Missing", _vm.StatusBuilds, "the status bar belongs to this submission");
+        StringAssert.Contains(_toasts.Single(), "Other.h could not be read");
     }
 
     [TestMethod]
@@ -103,11 +121,15 @@ public class MainWindowViewModelTests
     {
         var vm = new MainWindowViewModel(_extractions, MarkerSet.Parse("""{ "markers": { "bx": "Lab 2" } }"""));
 
-        vm.SelectedAssignment = Lab2(("Submission.cpp", "int total_bx = 1;"));
+        // Tested, and with the policy zero ticked, because only that feedback names what was found.
+        vm.SelectedAssignment = Lab2(("Submission.cpp", "auto total_bx = 1;"), ("output.log", ""), ("results.json", """{ "name": "Lab 2", "results": [] }"""));
+        vm.GradingVM.Deductions.Single(d => d.Label == "Violates external resource policy").IsApplied = true;
+        var html = vm.GradingVM.GenerateFeedbackHtml();
 
         Assert.AreEqual("1", vm.MarkerStatus);
         CollectionAssert.AreEqual(new[] { 1 }, vm.ViolationLines.ToArray());
-        Assert.IsFalse(vm.GradingVM.GenerateFeedbackHtml().Contains("bx"));
+        StringAssert.Contains(html, "<code>auto</code>");
+        Assert.IsFalse(html.Contains("bx"));
     }
 
     // ─── Selecting a student ──────────────────────────────────────────────────

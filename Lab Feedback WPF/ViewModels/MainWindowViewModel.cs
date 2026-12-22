@@ -256,6 +256,7 @@ namespace Lab_Feedback_WPF.ViewModels
 
             if (assignment?.Name == null || assignment.Folder == null) return;
 
+            IsGradeOverviewVisible = false;
             var submission = Submissions.Open(assignment, _markerSet);
             _violations = submission.Violations;
             _markers = submission.Markers;
@@ -272,7 +273,7 @@ namespace Lab_Feedback_WPF.ViewModels
                 submission.ViolationNames);
 
             if (submission.Problems.Count > 0)
-                Toast?.Invoke($"{assignment.Name}: {string.Join(" ", submission.Problems)}");
+                Toast?.Invoke($"{_selectedStudent?.FullName} · {assignment.Name}: {string.Join(" ", submission.Problems)}");
         }
 
         private void ClearFileTabs()

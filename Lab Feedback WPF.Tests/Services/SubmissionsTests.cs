@@ -567,6 +567,22 @@ public class SubmissionsTests
     }
 
     [TestMethod]
+    public void Open_LockedResultsAndBuildLog_AreReported()
+    {
+        Write("Lab 2/Submission.cpp");
+        Write("Lab 2/results.json", ValidResults);
+        Write("Lab 2/hdkvkt.txt");
+
+        using var results = new FileStream(Path.Combine(_student, "Lab 2", "results.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var buildLog = new FileStream(Path.Combine(_student, "Lab 2", "hdkvkt.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+        var submission = Submissions.Open(Assignment("Lab 2"));
+
+        Assert.AreEqual("Submission.cpp", submission.PrimaryFile!.Name);
+        CollectionAssert.AreEqual(
+            new[] { "The autograder's results.json could not be read.", "The build log could not be read." }, submission.Problems.ToArray());
+    }
+
+    [TestMethod]
     public void Open_FindsViolations_AndMarkersOnlyWhenGivenAMarkerSet()
     {
         Write("Lab 2/Submission.cpp", "auto total_bx = 1;");
