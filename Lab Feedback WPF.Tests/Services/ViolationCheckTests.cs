@@ -53,6 +53,22 @@ public class ViolationCheckTests
     [TestMethod]
     public void NullTerminatorLiteral_IsDetected() => Assert.AreEqual(1, Count(@"char c = '\0';"));
 
+    [TestMethod]
+    [DataRow("void F(vector<int>& v) { }")]
+    [DataRow("f(&x);")]
+    [DataRow("p=&x;")]
+    [DataRow("auto_ptr = [&] { };")]
+    public void ReferenceNextToPunctuation_IsDetected(string code) => Assert.AreEqual("&", CheckCode(code).Terms.Single());
+
+    [TestMethod]
+    [DataRow("if ((a)&&(b)) { }")]
+    [DataRow("flags &= mask;")]
+    public void OtherAmpersandOperators_AreNotDetected(string code) => Assert.AreEqual(0, Count(code));
+
+    [TestMethod]
+    public void CatchAllNextToABrace_IsDetected() =>
+        CollectionAssert.AreEqual(new[] { "catch", "(...)" }, CheckCode("catch(...){").Terms.ToList());
+
     // -------------------------------------------------------------------------
     // Method-call pattern  (e.g. "resize()" matches any call to resize)
     // -------------------------------------------------------------------------
@@ -99,6 +115,39 @@ public class ViolationCheckTests
 
     [TestMethod]
     public void KeywordInMultilineBlockComment_IsNotDetected() => Assert.AreEqual(1, Count("/*\n * try this\n */\ntry { }"));
+
+    // -------------------------------------------------------------------------
+    // Literals
+    // -------------------------------------------------------------------------
+
+    [TestMethod]
+    [DataRow("cout << \"try again & continue\";")]
+    [DataRow("cout << \"say \\\"try\\\" again\";")]
+    [DataRow("cout << \"one \\\r\n try\";")]
+    [DataRow("cout << R\"(a \" try & )\" b)\";")]
+    [DataRow("cout << R\"x(a )\" try\n& auto)x\";")]
+    [DataRow("char c = '&';")]
+    public void TextInALiteral_IsNotDetected(string code) => Assert.AreEqual(0, Count(code));
+
+    [TestMethod]
+    [DataRow("cout << \"try // \"; auto x = 1;")]
+    [DataRow("cout << R\"(say \"try // auto)\"; auto x = 1;")]
+    [DataRow("char q = '\"'; auto x = 1;")]
+    public void CodeAfterALiteral_IsStillChecked(string code) => Assert.AreEqual("auto", CheckCode(code).Terms.Single());
+
+    [TestMethod]
+    [DataRow("int n = 1'000; // try auto")]
+    [DataRow("int n = 0xFF'FF'00'11; // try auto")]
+    [DataRow("cout << R\"(a \" b)\"; // try auto")]
+    public void CommentAfterAnOddQuote_IsStillIgnored(string code) => Assert.AreEqual(0, Count(code));
+
+    [TestMethod]
+    [DataRow("cout << \"oops;\nauto x = 1; // try")]
+    [DataRow("#pragma region Student's code\nauto x = 1; // try")]
+    public void UnclosedQuote_OnlyAffectsItsOwnLine(string code) => Assert.AreEqual("auto", CheckCode(code).Terms.Single());
+
+    [TestMethod]
+    public void NullTerminatorInAString_IsDetected() => Assert.AreEqual(1, Count(@"if (s == ""\0"") { }"));
 
     // -------------------------------------------------------------------------
     // Report

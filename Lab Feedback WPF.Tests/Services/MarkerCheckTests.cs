@@ -39,6 +39,10 @@ public class MarkerCheckTests
         Assert.AreEqual(0, CheckCode("// every local variable you declare ends in `_bx` (e.g. `int total_bx = 0;`)\n/* total_bx */").Total);
 
     [TestMethod]
+    public void CodeInACommentAfterADigitSeparator_IsNotAMarker() =>
+        Assert.AreEqual(0, CheckCode("int days = 1'000; // ends in total_bx").Total);
+
+    [TestMethod]
     public void SeveralMarkersOnOneLine_CountOnce() => Assert.AreEqual(1, CheckCode("int a_bx = 1, b_bx = 2;").Total);
 
     [TestMethod]
