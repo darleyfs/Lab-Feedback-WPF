@@ -25,7 +25,7 @@ namespace Lab_Feedback_WPF.Services
 
     /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
     /// <param name="Assignments">The assignments found, ordered by name.</param>
-    /// <param name="LatestAttemptLeftZipped">True when the newest attempt still holds a zip (cancelled, or a bad zip).</param>
+    /// <param name="LatestAttemptLeftZipped">True when the newest attempt still holds a zip (cancelled, a bad zip, or a file that couldn't be written).</param>
     public record PreparedStudent(List<Assignment> Assignments, bool LatestAttemptLeftZipped);
 
     /// <summary>
@@ -308,6 +308,7 @@ namespace Lab_Feedback_WPF.Services
             {
                 var root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
                 using var archive = ZipFile.OpenRead(zipFile);
+                var unwritten = new List<string>();
 
                 foreach (var entry in archive.Entries)
                 {
@@ -332,9 +333,13 @@ namespace Lab_Feedback_WPF.Services
                     }
                     catch (UnauthorizedAccessException)
                     {
-                        // Skip files we can't write.
+                        unwritten.Add(entry.FullName);
                     }
                 }
+
+                // Thrown once the rest is unzipped: the caller then keeps the zip, which holds the only copy.
+                if (unwritten.Count > 0)
+                    throw new UnauthorizedAccessException($"Couldn't write {string.Join(", ", unwritten)}");
             }, cancellationToken);
     }
 }
