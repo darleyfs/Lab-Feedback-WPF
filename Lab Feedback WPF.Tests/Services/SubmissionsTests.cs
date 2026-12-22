@@ -207,6 +207,32 @@ public class SubmissionsTests
         Assert.AreEqual(CardStatus.Failed, card!.Status);
     }
 
+    [TestMethod]
+    public void Prepare_CancelledDuringTheWaitAfterABadZip_EndsItsCardAsCancelled()
+    {
+        File.WriteAllText(CreateFile("bad.zip"), "not a zip");
+        var ui = new QueuedSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            var owner = new Extractions();
+            var run = owner.PrepareAsync(_student, "Lovelace, Ada");
+            ui.WaitForPost();
+            var card = owner.Cards.Single();
+            ui.PumpUntil(() => card.CurrentFile.StartsWith("Error:"));
+
+            owner.Cancel(card);
+            ui.PumpUntilCompleted(run);
+
+            Assert.AreEqual(CardStatus.Cancelled, card.Status);
+            Assert.AreEqual("Cancelled", card.CurrentFile);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+    }
+
     /// <summary>Holds every await continuation until the test runs it, so a test decides what happens first.</summary>
     private sealed class QueuedSynchronizationContext : SynchronizationContext
     {
@@ -216,12 +242,14 @@ public class SubmissionsTests
 
         public void WaitForPost() => Assert.IsTrue(SpinWait.SpinUntil(() => _posts.Count > 0, 10_000));
 
-        public void PumpUntilCompleted(Task task)
+        public void PumpUntilCompleted(Task task) => PumpUntil(() => task.IsCompleted);
+
+        public void PumpUntil(Func<bool> done)
         {
             var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (!task.IsCompleted && DateTime.UtcNow < deadline)
+            while (!done() && DateTime.UtcNow < deadline)
                 if (_posts.TryTake(out var post, 50)) post.Run(post.State);
-            Assert.IsTrue(task.IsCompleted);
+            Assert.IsTrue(done());
         }
     }
 
