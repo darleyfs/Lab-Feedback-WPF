@@ -56,8 +56,8 @@ internal sealed class FakeUnzip
         if (token.IsCancellationRequested) return left;
         if (!unzippedOk)
         {
-            progress.FailOperation(attempt, "bad zip");
-            return left;
+            progress.FailOperation(attempt, "Bad zip.");
+            return left with { Problem = "Bad zip." };
         }
 
         progress.UpdateOperation(attempt, 1, "Done: a.zip");

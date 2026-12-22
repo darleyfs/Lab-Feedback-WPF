@@ -426,6 +426,33 @@ public class SubmissionsTests
 
         Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(_student)!, "escaped.txt")));
         Assert.IsTrue(File.Exists(Path.Combine(_student, "Lab 2", "Submission.cpp")));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, "upload.zip")), "the zip holds the only copy of the skipped file");
+    }
+
+    [TestMethod]
+    public async Task Prepare_NameWindowsDoesNotAllow_UnzipsTheRest_AndReportsIt()
+    {
+        Zip("upload.zip", ("Lab 2/why?.cpp", "bad name"), ("Lab 2/Submission.cpp", ""));
+        var progress = new RecordingProgress();
+
+        var prepared = await Submissions.PrepareAsync(_student, () => progress);
+
+        Assert.IsTrue(File.Exists(Path.Combine(_student, "Lab 2", "Submission.cpp")));
+        Assert.IsTrue(File.Exists(Path.Combine(_student, "upload.zip")));
+        Assert.IsTrue(prepared.LatestAttemptLeftZipped, "a zip straight in the student folder counts too");
+        StringAssert.Contains(progress.FailureMessages.Single(), "why?.cpp");
+        StringAssert.Contains(prepared.Problem, "why?.cpp");
+    }
+
+    [TestMethod]
+    public async Task Prepare_FolderEntryWithoutATrailingSlash_IsNotAFailure()
+    {
+        Zip("upload.zip", ("Lab 2/Submission.cpp", "code"), ("Lab 2", ""));
+
+        var prepared = await Submissions.PrepareAsync(_student, null);
+
+        Assert.IsFalse(prepared.LatestAttemptLeftZipped);
+        Assert.IsFalse(File.Exists(Path.Combine(_student, "upload.zip")));
     }
 
     [TestMethod]

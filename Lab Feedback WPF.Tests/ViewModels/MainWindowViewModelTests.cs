@@ -101,6 +101,16 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public void AnAttemptThatFailsToUnzip_ToastsWhatWentWrong()
+    {
+        _vm.SelectedStudent = _ada;
+
+        _unzip.Fail("A", Oct1);
+
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada's latest attempt wasn't fully unzipped. Bad zip. Select them again to retry." }, _toasts);
+    }
+
+    [TestMethod]
     public void SelectingTheStudentAgainAfterACancel_FinishesThem_WithoutAToast()
     {
         _vm.SelectedStudent = _jane;
