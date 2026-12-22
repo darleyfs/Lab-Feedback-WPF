@@ -51,7 +51,7 @@ A use, in a student file, of a language feature PG1 doesn't allow, such as `auto
 _Avoid_: match, hit
 
 **Banned term**:
-One entry in the list of features PG1 doesn't allow. Comments are ignored when looking for them.
+One entry in the list of features PG1 doesn't allow. Comments and the text inside strings are ignored when looking for them.
 _Avoid_: search string, keyword
 
 **Section code**:
