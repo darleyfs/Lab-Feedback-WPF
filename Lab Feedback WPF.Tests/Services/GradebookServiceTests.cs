@@ -113,6 +113,35 @@ public class GradebookServiceTests
     }
 
     // -------------------------------------------------------------------------
+    // CSVs open in another program
+    // -------------------------------------------------------------------------
+
+    /// <summary>Holds a file the way Excel does: open for writing, but others may read it.</summary>
+    private FileStream OpenLikeExcel(params string[] relativePath) =>
+        new(Path.Combine(relativePath.Prepend(_folder).ToArray()), FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+
+    [TestMethod]
+    public void GradebookOpenInExcel_StillLoads()
+    {
+        WriteGradebook("01", FailingSmith);
+
+        using var excel = OpenLikeExcel("01", "Gradebook_01.csv");
+
+        Assert.AreEqual("Smith John", Load().Records.Single().Name);
+    }
+
+    [TestMethod]
+    public void RescheduleFileOpenInExcel_StillCounts()
+    {
+        WriteGradebook("01", FailingSmith);
+        WriteAtRoot("reschedules.csv", "Student Name,Student ID#\nSmith John,0001234567\n");
+
+        using var excel = OpenLikeExcel("reschedules.csv");
+
+        Assert.IsTrue(Load().Records.Single().AlreadyRescheduled);
+    }
+
+    // -------------------------------------------------------------------------
     // Reschedule list (class-wide CSVs at the root folder)
     // -------------------------------------------------------------------------
 
