@@ -19,6 +19,7 @@ namespace Lab_Feedback_WPF.ViewModels
         private int _alreadyRescheduled;
         private int _needRescheduling;
         private bool _rescheduleFileFound;
+        private string _unreadableWarning = string.Empty;
         private string _instructor = string.Empty;
         private string _copyStatus = string.Empty;
 
@@ -33,8 +34,11 @@ namespace Lab_Feedback_WPF.ViewModels
         public int AlreadyRescheduled { get => _alreadyRescheduled; private set => SetField(ref _alreadyRescheduled, value); }
         public int NeedRescheduling { get => _needRescheduling; private set => SetField(ref _needRescheduling, value); }
 
-        /// <summary>Whether at least one class-wide reschedule CSV was found at the root folder.</summary>
+        /// <summary>Whether a class-wide reschedule CSV was found at the root folder, and every CSV there could be read.</summary>
         public bool RescheduleFileFound { get => _rescheduleFileFound; private set => SetField(ref _rescheduleFileFound, value); }
+
+        /// <summary>Names the CSVs that couldn't be read; empty when there are none.</summary>
+        public string UnreadableWarning { get => _unreadableWarning; private set => SetField(ref _unreadableWarning, value); }
 
         /// <summary>Instructor name written into the Instructor column of copied reschedule rows.</summary>
         public string Instructor { get => _instructor; set => SetField(ref _instructor, value); }
@@ -60,6 +64,8 @@ namespace Lab_Feedback_WPF.ViewModels
             foreach (var check in gradebook.SectionChecks)
                 SectionChecks.Add(check);
             RescheduleFileFound = gradebook.RescheduleFileFound;
+            UnreadableWarning = gradebook.Unreadable.Count == 0 ? string.Empty
+                : $"Couldn't read {string.Join(", ", gradebook.Unreadable)}. Students may be missing, or may already be rescheduled. Close the file and refresh.";
             UpdateSummary();
         }
 

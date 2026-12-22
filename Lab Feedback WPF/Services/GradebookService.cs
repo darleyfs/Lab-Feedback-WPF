@@ -75,7 +75,7 @@ namespace Lab_Feedback_WPF.Services
                 }
             }
 
-            return (ids, found);
+            return (ids, found && unreadable.Count == 0);
         }
 
         /// <summary>
@@ -102,7 +102,8 @@ namespace Lab_Feedback_WPF.Services
                 }
             }
 
-            return (records, gradebookFiles.Count > 0);
+            // A gradebook that couldn't be read counts as missing: its students are.
+            return (records, gradebookFiles.Count > 0 && !gradebookFiles.Any(unreadable.Contains));
         }
 
         /// <summary>

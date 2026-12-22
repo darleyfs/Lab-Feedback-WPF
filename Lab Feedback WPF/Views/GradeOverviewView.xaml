@@ -228,6 +228,22 @@
             </StackPanel>
         </Border>
 
+        <TextBlock DockPanel.Dock="Top"
+                   Text="{Binding UnreadableWarning}"
+                   Foreground="#E5C07B"
+                   TextWrapping="Wrap"
+                   Padding="12,6">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding UnreadableWarning}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
         <!-- Table -->
         <DataGrid x:Name="gradeDataGrid"
                   ItemsSource="{Binding Records}"

@@ -131,6 +131,18 @@ public class GradebookServiceTests
     }
 
     [TestMethod]
+    public void OneOfTwoRescheduleFilesUnreadable_IsNotFound()
+    {
+        WriteGradebook("01", FailingSmith);
+        WriteAtRoot("a.csv", "Student Name,Student ID#\nSmith John,0001234567\n");
+        WriteAtRoot("b.csv", "Student Name,Student ID#\n");
+
+        using var locked = new FileStream(Path.Combine(_folder, "a.csv"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.IsFalse(Load().RescheduleFileFound, "Smith's reschedule is in the file that couldn't be read");
+    }
+
+    [TestMethod]
     public void RescheduleFileOpenInExcel_StillCounts()
     {
         WriteGradebook("01", FailingSmith);

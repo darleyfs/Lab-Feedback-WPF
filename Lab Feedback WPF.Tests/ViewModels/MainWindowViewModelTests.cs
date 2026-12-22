@@ -167,6 +167,11 @@ public class MainWindowViewModelTests
             Assert.AreEqual("02", _vm.GradeOverviewVM.Records.Single().Section);
             StringAssert.Contains(_toasts.Single(), Path.Combine("01", "Gradebook.csv"));
             StringAssert.Contains(_toasts.Single(), "reschedules.csv");
+            Assert.IsFalse(_vm.GradeOverviewVM.SectionChecks.Single(c => c.Section == "01").GradebookFound, "no green check without its students");
+            StringAssert.Contains(_vm.GradeOverviewVM.UnreadableWarning, "reschedules.csv");
+
+            _vm.LoadFolder(root);
+            Assert.AreEqual(string.Empty, _vm.GradeOverviewVM.UnreadableWarning, "refreshing clears it");
         }
         finally
         {
