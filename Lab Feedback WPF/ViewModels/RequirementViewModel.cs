@@ -15,7 +15,7 @@ namespace Lab_Feedback_WPF.ViewModels
             set
             {
                 if (Model.Met == value) return;
-                Model.Met = value;
+                _setMet(value);
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ShowNote));
                 MetChanged?.Invoke(this, EventArgs.Empty);
@@ -24,6 +24,12 @@ namespace Lab_Feedback_WPF.ViewModels
 
         public event EventHandler? MetChanged;
 
-        public RequirementViewModel(Requirement model) => Model = model;
+        private readonly Action<bool> _setMet;
+
+        public RequirementViewModel(Requirement model, Action<bool> setMet)
+        {
+            Model = model;
+            _setMet = setMet;
+        }
     }
 }

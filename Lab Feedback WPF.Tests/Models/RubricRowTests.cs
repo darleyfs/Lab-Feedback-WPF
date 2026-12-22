@@ -68,7 +68,9 @@ public class RubricRowTests
     public void TickingRequirement_RecalculatesPointsAndLevel()
     {
         var results = Load(PracticalJson);
-        var vm = new TestResultViewModel(results.Results[0], results.LevelPercents);
+        var sheet = new FeedbackSheet();
+        sheet.Load(results);
+        var vm = new TestResultViewModel(results.Results[0], sheet);
 
         vm.Requirements[3].IsMet = true;
 
@@ -92,6 +94,43 @@ public class RubricRowTests
         var html = grading.GenerateFeedbackHtml();
         StringAssert.Contains(html, "20.0/20.0");
         StringAssert.Contains(html, "<span class=\"grade\">20.0</span>/20");
+    }
+
+    [TestMethod]
+    public void SetMet_WithoutSixLevelPercents_UsesTheDefaults()
+    {
+        foreach (var json in new[]
+        {
+            PracticalJson.Replace("[100.000000, 89.000000, 79.000000, 69.000000, 59.000000, 0.000000]", "[100, 50]"),
+            PracticalJson.Replace("[100.000000, 89.000000, 79.000000, 69.000000, 59.000000, 0.000000]", "null"),
+        })
+        {
+            var results = Load(json);
+            var sheet = new FeedbackSheet();
+            sheet.Load(results);
+            var row = results.Results[0];
+
+            sheet.SetMet(row, row.Requirements[3], true);
+
+            Assert.IsTrue(row.Requirements[3].Met);
+            Assert.AreEqual(20f, row.GradedPoints, 0.001f);
+            Assert.AreEqual(20f, sheet.FinalGrade, 0.001f);
+        }
+    }
+
+    [TestMethod]
+    public void SetPoints_ClampsToTheRow_AndSaysWhetherItChanged()
+    {
+        var results = Load(PracticalJson);
+        var sheet = new FeedbackSheet();
+        sheet.Load(results);
+        var row = results.Results[0];
+
+        Assert.IsTrue(sheet.SetPoints(row, 99f));
+        Assert.AreEqual(20f, row.GradedPoints);
+        Assert.IsFalse(sheet.SetPoints(row, 25f), "clamps to the value it already has");
+        Assert.IsTrue(sheet.SetPoints(row, -4f));
+        Assert.AreEqual(0f, row.GradedPoints);
     }
 
     [TestMethod]
