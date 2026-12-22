@@ -38,6 +38,31 @@ public class ViolationCheckTests
     }
 
     [TestMethod]
+    public void Context_ShowsFiftyCharactersEachSide_WithEllipsesWhereCut()
+    {
+        var before = new string('x', 49) + " ";
+        var after = " " + new string('y', 49);
+        var code = new string('x', 10) + before + "auto" + after + new string('y', 10);
+
+        var violation = CheckCode(code).ByFile["Main.cpp"].Single();
+
+        Assert.AreEqual($"...{before}[auto]{after}...", violation.Context);
+    }
+
+    [TestMethod]
+    public void Context_NearTheEdges_HasNoEllipses() =>
+        Assert.AreEqual("int [auto];", CheckCode("int auto;").ByFile["Main.cpp"].Single().Context);
+
+    [TestMethod]
+    public void Context_SpansLines_AndLineNumberCountsFromOne()
+    {
+        var violation = CheckCode("int a;\nauto b;").ByFile["Main.cpp"].Single();
+
+        Assert.AreEqual(2, violation.LineNumber);
+        Assert.AreEqual("int a;\n[auto] b;", violation.Context);
+    }
+
+    [TestMethod]
     public void MultipleDistinctTerms_AllCounted() => Assert.AreEqual(3, Count("try { } catch (...) { }")); // try, catch, (...)
 
     // -------------------------------------------------------------------------
