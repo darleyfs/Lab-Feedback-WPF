@@ -228,6 +228,8 @@ namespace Lab_Feedback_WPF.ViewModels
 
             if (classFolder.Skipped.Count > 0)
                 Toast?.Invoke($"Skipped folders that aren't named Last_First-ID or can't be read: {string.Join(", ", classFolder.Skipped)}");
+            if (classFolder.Gradebook.Unreadable.Count > 0)
+                Toast?.Invoke($"Couldn't read these CSVs, so the grade overview may be incomplete: {string.Join(", ", classFolder.Gradebook.Unreadable)}");
         }
 
         private async void LoadStudentAsync(Student? student)
