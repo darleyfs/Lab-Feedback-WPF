@@ -247,7 +247,9 @@ namespace Lab_Feedback_WPF.ViewModels
                 Assignments.Add(a);
 
             if (prepared.LatestAttemptLeftZipped)
-                Toast?.Invoke($"{student.FullName}'s latest attempt wasn't unzipped. Select them again to finish it.");
+                Toast?.Invoke(prepared.Problem == null
+                    ? $"{student.FullName}'s latest attempt wasn't unzipped. Select them again to finish it."
+                    : $"{student.FullName}'s latest attempt wasn't fully unzipped. {prepared.Problem} Select them again to retry.");
         }
 
         // ─── Assignment / File Loading ────────────────────────────────────────

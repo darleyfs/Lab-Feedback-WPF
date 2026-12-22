@@ -39,8 +39,9 @@ namespace Lab_Feedback_WPF.Services
 
     /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
     /// <param name="Assignments">The assignments found, ordered by name.</param>
-    /// <param name="LatestAttemptLeftZipped">True when the newest attempt still holds a zip (cancelled, or a bad zip).</param>
-    public record PreparedStudent(List<Assignment> Assignments, bool LatestAttemptLeftZipped);
+    /// <param name="LatestAttemptLeftZipped">True when the newest attempt, or the student folder when there are no attempts, still holds a zip (cancelled, a bad zip, or a file that couldn't be written).</param>
+    /// <param name="Problem">What went wrong while unzipping, for the grader, or null.</param>
+    public record PreparedStudent(List<Assignment> Assignments, bool LatestAttemptLeftZipped, string? Problem = null);
 
     /// <summary>
     /// Everything that knows how a student's submissions sit on disk: zips, "submission_*"
@@ -72,21 +73,22 @@ namespace Lab_Feedback_WPF.Services
             var latest = LatestAttempt(studentFolder);
             var zipFolder = latest ?? studentFolder;
             var zips = Directory.GetFiles(zipFolder, "*.zip");
+            string? problem = null;
             if (zips.Length > 0)
             {
                 var progress = createProgress?.Invoke();
                 var id = Guid.NewGuid().ToString();
                 var token = progress?.AddOperation(id, Path.GetFileName(zipFolder), zips.Length);
-                await ExtractZipsAsync(zipFolder, zips, id, token, progress);
+                problem = await ExtractZipsAsync(zipFolder, zips, id, token, progress);
             }
 
             // A zip left in the newest attempt means it was cancelled or had a bad zip: leave every
             // attempt alone so selecting the student again finishes it.
-            var leftZipped = latest != null && Directory.GetFiles(latest, "*.zip").Length > 0;
+            var leftZipped = Directory.GetFiles(zipFolder, "*.zip").Length > 0;
             if (latest != null && !leftZipped && MoveUpAndDeleteAttempts(studentFolder, latest))
                 latest = null;
 
-            return new PreparedStudent(FindAssignments(latest ?? studentFolder), leftZipped);
+            return new PreparedStudent(FindAssignments(latest ?? studentFolder), leftZipped, problem);
         }
 
         // ─── Open ─────────────────────────────────────────────────────────────
@@ -299,16 +301,16 @@ namespace Lab_Feedback_WPF.Services
 
         // ─── Zips ─────────────────────────────────────────────────────────────
 
-        /// <summary>Extracts <paramref name="zipFiles"/> into <paramref name="folder"/>, then deletes them.</summary>
-        private static async Task ExtractZipsAsync(string folder, string[] zipFiles, string operationId,
+        /// <summary>Extracts <paramref name="zipFiles"/> into <paramref name="folder"/>, then deletes them. Returns what went wrong, or null.</summary>
+        private static async Task<string?> ExtractZipsAsync(string folder, string[] zipFiles, string operationId,
             ExtractionOperationToken? token, IExtractionProgress? progress)
         {
-            string? firstError = null;
+            var errors = new List<string>();
             try
             {
                 for (var i = 0; i < zipFiles.Length; i++)
                 {
-                    if (token?.CancellationToken.IsCancellationRequested == true) return;
+                    if (token?.CancellationToken.IsCancellationRequested == true) return null;
 
                     var fileName = Path.GetFileName(zipFiles[i]);
                     progress?.UpdateOperation(operationId, i, $"Extracting: {fileName}");
@@ -323,22 +325,30 @@ namespace Lab_Feedback_WPF.Services
                     }
                     catch (OperationCanceledException)
                     {
-                        return;
+                        return null;
                     }
                     catch (Exception ex)
                     {
-                        firstError ??= ex.Message;
+                        errors.Add(ex.Message);
                         progress?.UpdateOperation(operationId, i + 1, $"Error: {ex.Message}");
                         await Task.Delay(1000);
                     }
                 }
 
-                if (firstError == null) progress?.CompleteOperation(operationId);
-                else progress?.FailOperation(operationId, firstError);
+                if (errors.Count == 0)
+                {
+                    progress?.CompleteOperation(operationId);
+                    return null;
+                }
+
+                var problem = string.Join(" ", errors);
+                progress?.FailOperation(operationId, problem);
+                return problem;
             }
             catch (Exception ex)
             {
                 progress?.FailOperation(operationId, ex.Message);
+                return ex.Message;
             }
         }
 
@@ -347,6 +357,7 @@ namespace Lab_Feedback_WPF.Services
             {
                 var root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
                 using var archive = ZipFile.OpenRead(zipFile);
+                var unwritten = new List<string>();
 
                 foreach (var entry in archive.Entries)
                 {
@@ -354,12 +365,17 @@ namespace Lab_Feedback_WPF.Services
 
                     // Zips come from students: skip entries that would land outside the folder ("zip slip").
                     var destination = Path.GetFullPath(Path.Combine(folder, entry.FullName));
+                    // Some tools write a folder as an empty entry without the trailing slash.
+                    var isFolder = entry.Name == "" || (entry.Length == 0 && Directory.Exists(destination));
                     if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!isFolder) unwritten.Add(entry.FullName);
                         continue;
+                    }
 
                     try
                     {
-                        if (entry.Name == "")
+                        if (isFolder)
                         {
                             Directory.CreateDirectory(destination);
                         }
@@ -369,11 +385,16 @@ namespace Lab_Feedback_WPF.Services
                             entry.ExtractToFile(destination, overwrite: true);
                         }
                     }
-                    catch (UnauthorizedAccessException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        // Skip files we can't write.
+                        unwritten.Add(entry.FullName);
                     }
                 }
+
+                // Thrown once the rest is unzipped: the caller then keeps the zip, which holds the only copy.
+                if (unwritten.Count > 0)
+                    throw new IOException($"Couldn't write {string.Join(", ", unwritten.Take(3))}"
+                        + (unwritten.Count > 3 ? $" and {unwritten.Count - 3} more." : "."));
             }, cancellationToken);
     }
 }
