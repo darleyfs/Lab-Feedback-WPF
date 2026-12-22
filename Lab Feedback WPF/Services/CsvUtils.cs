@@ -66,12 +66,12 @@ namespace Lab_Feedback_WPF.Services
         public static (string[] Headers, List<Dictionary<string, string>> Rows) ParseWithHeader(
             string filePath, Func<string[], bool>? headerDetector = null)
         {
-            var lines = File.ReadAllLines(filePath);
+            var lines = ReadLines(filePath);
 
             var headerIndex = 0;
             if (headerDetector != null)
             {
-                for (var i = 0; i < lines.Length; i++)
+                for (var i = 0; i < lines.Count; i++)
                 {
                     if (headerDetector(ParseLine(lines[i])))
                     {
@@ -82,11 +82,11 @@ namespace Lab_Feedback_WPF.Services
             }
 
             var rows = new List<Dictionary<string, string>>();
-            if (headerIndex >= lines.Length) return (Array.Empty<string>(), rows);
+            if (headerIndex >= lines.Count) return (Array.Empty<string>(), rows);
 
             var headers = ParseLine(lines[headerIndex]);
 
-            for (var i = headerIndex + 1; i < lines.Length; i++)
+            for (var i = headerIndex + 1; i < lines.Count; i++)
             {
                 if (string.IsNullOrWhiteSpace(lines[i])) continue;
 
@@ -101,6 +101,15 @@ namespace Lab_Feedback_WPF.Services
             }
 
             return (headers, rows);
+        }
+
+        // Excel keeps an open CSV open for writing, which File.ReadAllLines refuses to share.
+        private static List<string> ReadLines(string filePath)
+        {
+            using var reader = new StreamReader(new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            var lines = new List<string>();
+            while (reader.ReadLine() is { } line) lines.Add(line);
+            return lines;
         }
     }
 }

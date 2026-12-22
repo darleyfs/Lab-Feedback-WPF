@@ -8,12 +8,14 @@ namespace Lab_Feedback_WPF.Services
     /// class-wide reschedule CSV(s) (found at the root folder, shared across all sections).
     /// </summary>
     /// <summary>Everything the grade overview shows for one root folder.</summary>
+    /// <param name="Unreadable">CSVs that couldn't be read, relative to the root folder.</param>
     public record Gradebook(
         IReadOnlyList<GradeRecord> Records,
         IReadOnlyList<SectionCheckStatus> SectionChecks,
-        bool RescheduleFileFound)
+        bool RescheduleFileFound,
+        IReadOnlyList<string> Unreadable)
     {
-        public static Gradebook Empty { get; } = new(Array.Empty<GradeRecord>(), Array.Empty<SectionCheckStatus>(), false);
+        public static Gradebook Empty { get; } = new(Array.Empty<GradeRecord>(), Array.Empty<SectionCheckStatus>(), false, Array.Empty<string>());
     }
 
     public static class GradebookService
@@ -38,16 +40,18 @@ namespace Lab_Feedback_WPF.Services
                 .ToList();
             if (sections.Count == 0) return Gradebook.Empty;
 
-            var (rescheduledIds, rescheduleFound) = LoadRescheduleList(rootFolder);
+            var unreadable = new List<string>();
+            var (rescheduledIds, rescheduleFound) = LoadRescheduleList(rootFolder, unreadable);
             var records = new List<GradeRecord>();
             var checks = new List<SectionCheckStatus>();
             foreach (var section in sections)
             {
-                var (sectionRecords, gradebookFound) = LoadSection(Path.Combine(rootFolder, section), section, rescheduledIds);
+                var (sectionRecords, gradebookFound) = LoadSection(Path.Combine(rootFolder, section), section, rescheduledIds, unreadable);
                 records.AddRange(sectionRecords);
                 checks.Add(new SectionCheckStatus(section, gradebookFound));
             }
-            return new Gradebook(records, checks, rescheduleFound);
+            return new Gradebook(records, checks, rescheduleFound,
+                unreadable.Select(f => Path.GetRelativePath(rootFolder, f)).ToList());
         }
 
         /// <summary>
@@ -55,7 +59,7 @@ namespace Lab_Feedback_WPF.Services
         /// A CSV qualifies by its contents (a "Student Name" / "Student ID" header row), not its
         /// file name; IDs from all qualifying files are merged.
         /// </summary>
-        private static (HashSet<string> RescheduledIds, bool Found) LoadRescheduleList(string rootFolder)
+        private static (HashSet<string> RescheduledIds, bool Found) LoadRescheduleList(string rootFolder, List<string> unreadable)
         {
             var ids = new HashSet<string>();
             if (!Directory.Exists(rootFolder))
@@ -64,14 +68,14 @@ namespace Lab_Feedback_WPF.Services
             var found = false;
             foreach (var file in Directory.GetFiles(rootFolder, "*.csv", SearchOption.TopDirectoryOnly))
             {
-                if (TryLoadRescheduledIds(file, out var fileIds))
+                if (TryLoadRescheduledIds(file, unreadable, out var fileIds))
                 {
                     found = true;
                     ids.UnionWith(fileIds);
                 }
             }
 
-            return (ids, found);
+            return (ids, found && unreadable.Count == 0);
         }
 
         /// <summary>
@@ -79,7 +83,7 @@ namespace Lab_Feedback_WPF.Services
         /// class-wide <paramref name="rescheduledIds"/>.
         /// </summary>
         private static (List<GradeRecord> Records, bool GradebookFound) LoadSection(
-            string sectionFolder, string sectionName, HashSet<string> rescheduledIds)
+            string sectionFolder, string sectionName, HashSet<string> rescheduledIds, List<string> unreadable)
         {
             var records = new List<GradeRecord>();
             if (!Directory.Exists(sectionFolder)) return (records, false);
@@ -87,9 +91,19 @@ namespace Lab_Feedback_WPF.Services
             var gradebookFiles = GetGradebookFiles(sectionFolder);
 
             foreach (var gradebookFile in gradebookFiles)
-                records.AddRange(ParseGradebook(gradebookFile, sectionName, rescheduledIds));
+            {
+                try
+                {
+                    records.AddRange(ParseGradebook(gradebookFile, sectionName, rescheduledIds).ToList());
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    unreadable.Add(gradebookFile);
+                }
+            }
 
-            return (records, gradebookFiles.Count > 0);
+            // A gradebook that couldn't be read counts as missing: its students are.
+            return (records, gradebookFiles.Count > 0 && !gradebookFiles.Any(unreadable.Contains));
         }
 
         /// <summary>
@@ -133,9 +147,9 @@ namespace Lab_Feedback_WPF.Services
 
         /// <summary>
         /// Parses <paramref name="filePath"/> as a reschedule CSV. Returns false if the file has no
-        /// reschedule header row or can't be read (e.g. locked by Excel).
+        /// reschedule header row or can't be read, which also adds it to <paramref name="unreadable"/>.
         /// </summary>
-        private static bool TryLoadRescheduledIds(string filePath, out HashSet<string> ids)
+        private static bool TryLoadRescheduledIds(string filePath, List<string> unreadable, out HashSet<string> ids)
         {
             ids = new HashSet<string>();
 
@@ -145,8 +159,9 @@ namespace Lab_Feedback_WPF.Services
             {
                 (headers, rows) = CsvUtils.ParseWithHeader(filePath, headerDetector: IsRescheduleHeader);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                unreadable.Add(filePath);
                 return false;
             }
 

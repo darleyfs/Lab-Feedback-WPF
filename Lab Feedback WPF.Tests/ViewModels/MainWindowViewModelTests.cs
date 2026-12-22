@@ -145,4 +145,37 @@ public class MainWindowViewModelTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [TestMethod]
+    public void LoadingAClassFolder_WithCsvsThatCannotBeRead_LoadsTheRest_AndToastsTheirNames()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"class_folder_vm_test_{Guid.NewGuid():N}");
+        const string gradebook = "ID,Activity,Actual Grade,Best Possible,Status\n0001234567,Smith John,0,40,ACTIVE\n";
+        foreach (var section in new[] { "01", "02" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, section, "Adams_Amy-0001"));
+            File.WriteAllText(Path.Combine(root, section, "Gradebook.csv"), gradebook);
+        }
+        File.WriteAllText(Path.Combine(root, "reschedules.csv"), "Student Name,Student ID#\n");
+        try
+        {
+            using (new FileStream(Path.Combine(root, "01", "Gradebook.csv"), FileMode.Open, FileAccess.Read, FileShare.None))
+            using (new FileStream(Path.Combine(root, "reschedules.csv"), FileMode.Open, FileAccess.Read, FileShare.None))
+                _vm.LoadFolder(root);
+
+            Assert.AreEqual(2, _vm.Students.Count);
+            Assert.AreEqual("02", _vm.GradeOverviewVM.Records.Single().Section);
+            StringAssert.Contains(_toasts.Single(), Path.Combine("01", "Gradebook.csv"));
+            StringAssert.Contains(_toasts.Single(), "reschedules.csv");
+            Assert.IsFalse(_vm.GradeOverviewVM.SectionChecks.Single(c => c.Section == "01").GradebookFound, "no green check without its students");
+            StringAssert.Contains(_vm.GradeOverviewVM.UnreadableWarning, "reschedules.csv");
+
+            _vm.LoadFolder(root);
+            Assert.AreEqual(string.Empty, _vm.GradeOverviewVM.UnreadableWarning, "refreshing clears it");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
