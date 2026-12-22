@@ -173,9 +173,9 @@ public class ExtractionsTests
     [TestMethod]
     public async Task PrepareThatThrows_StillEndsItsCards()
     {
-        var owner = new Extractions(async (_, createProgress) =>
+        var owner = new Extractions(async (_, progress) =>
         {
-            createProgress().AddOperation("x", Oct1, 1);
+            progress.Start(Oct1, 1);
             await Task.Yield();
             throw new IOException("disk gone");
         });

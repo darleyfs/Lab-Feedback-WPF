@@ -2,15 +2,10 @@ namespace Lab_Feedback_WPF.Services
 {
     public interface IExtractionProgress
     {
-        ExtractionOperationToken AddOperation(string id, string title, int totalFiles);
-        void UpdateOperation(string id, int current, string fileName);
-        void CompleteOperation(string id);
-        void FailOperation(string id, string message);
-    }
-
-    public class ExtractionOperationToken
-    {
-        public CancellationToken CancellationToken { get; }
-        public ExtractionOperationToken(CancellationToken ct) => CancellationToken = ct;
+        /// <summary>Called once, and only when there are zips. The token is cancelled when the grader cancels.</summary>
+        CancellationToken Start(string folderName, int totalFiles);
+        void Update(int current, string fileName);
+        void Complete();
+        void Fail(string message);
     }
 }
