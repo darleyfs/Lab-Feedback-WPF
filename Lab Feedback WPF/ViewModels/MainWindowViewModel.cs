@@ -215,19 +215,19 @@ namespace Lab_Feedback_WPF.ViewModels
                 LoadFolder(_lastOpenedPath);
         }
 
-        private void LoadFolder(string path)
+        public void LoadFolder(string path)
         {
             _lastOpenedPath = path;
 
-            var students = Student.GetStudentsFromFolders(path)
-                .OrderBy(s => s.Section, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(s => s.LastName, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var classFolder = ClassFolder.Load(path);
             Students.Clear();
-            foreach (var s in students)
+            foreach (var s in classFolder.Students)
                 Students.Add(s);
 
-            GradeOverviewVM.Load(GradebookService.Load(path, students.Select(s => s.Section)));
+            GradeOverviewVM.Load(classFolder.Gradebook);
+
+            if (classFolder.Skipped.Count > 0)
+                Toast?.Invoke($"Skipped folders that aren't named Last_First-ID or can't be read: {string.Join(", ", classFolder.Skipped)}");
         }
 
         private async void LoadStudentAsync(Student? student)
