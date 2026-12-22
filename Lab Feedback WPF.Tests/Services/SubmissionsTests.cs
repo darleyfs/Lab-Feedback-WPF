@@ -117,7 +117,7 @@ public class SubmissionsTests
         var assignments = (await Submissions.PrepareAsync(_student, () => progress)).Assignments;
 
         CollectionAssert.AreEqual(new[] { NewAttempt }, progress.Titles);
-        Assert.AreEqual(0, progress.Failures);
+        Assert.AreEqual(0, progress.FailureMessages.Count);
         Assert.AreEqual("PracticalShop", assignments.Single().Name);
         Assert.IsFalse(AttemptFolderLeft(), "the older zipped attempt is deleted unopened");
     }
@@ -239,6 +239,27 @@ public class SubmissionsTests
     }
 
     [TestMethod]
+    public async Task Prepare_FileThatCannotBeWritten_KeepsTheZip_AndUnzipsTheRest()
+    {
+        Zip($"{NewAttempt}/b.zip", ("Lab 1/Submission.cpp", "new"), ("Lab 1/Other.h", "other"));
+        // A folder with the file's name blocks it with the same exception a read-only file does.
+        var blocker = Directory.CreateDirectory(Path.Combine(_student, NewAttempt, "Lab 1", "Submission.cpp"));
+        var progress = new RecordingProgress();
+
+        var prepared = await Submissions.PrepareAsync(_student, () => progress);
+
+        Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the zip holds the only copy of the file");
+        Assert.IsTrue(prepared.LatestAttemptLeftZipped);
+        StringAssert.Contains(progress.FailureMessages.Single(), "Lab 1/Submission.cpp");
+        Assert.IsTrue(File.Exists(Path.Combine(_student, NewAttempt, "Lab 1", "Other.h")));
+
+        blocker.Delete();
+        await Submissions.PrepareAsync(_student, null);
+
+        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "Lab 1", "Submission.cpp")), "selecting again finishes it");
+    }
+
+    [TestMethod]
     public async Task Prepare_NewestAttemptIsEmpty_UnzipsTheOlderOne()
     {
         Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
@@ -328,7 +349,7 @@ public class SubmissionsTests
     private sealed class RecordingProgress : IExtractionProgress
     {
         public List<string> Titles { get; } = new();
-        public int Failures { get; private set; }
+        public List<string> FailureMessages { get; } = new();
 
         public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
         {
@@ -338,7 +359,7 @@ public class SubmissionsTests
 
         public void UpdateOperation(string id, int current, string fileName) { }
         public void CompleteOperation(string id) { }
-        public void FailOperation(string id, string message) => Failures++;
+        public void FailOperation(string id, string message) => FailureMessages.Add(message);
     }
 
     /// <summary>
