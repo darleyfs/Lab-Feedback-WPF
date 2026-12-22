@@ -78,6 +78,59 @@ public class RubricRowTests
     }
 
     [TestMethod]
+    public void TickingRequirement_UpdatesTotalRemarksAndFeedbackScore()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        Assert.AreEqual("17.80", grading.TotalScore);
+        StringAssert.Contains(grading.Remarks, "Great job");
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        Assert.AreEqual("20.00", grading.TotalScore);
+        StringAssert.Contains(grading.Remarks, "Excellent job");
+        var html = grading.GenerateFeedbackHtml();
+        StringAssert.Contains(html, "20.0/20.0");
+        StringAssert.Contains(html, "<span class=\"grade\">20.0</span>/20");
+    }
+
+    [TestMethod]
+    public void UntickingRequirement_LowersThePoints()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson));
+
+        grading.TestResults[0].Requirements[0].IsMet = false;
+
+        Assert.AreEqual("15.80", grading.TotalScore); // 2 of 5 met -> Developing, 79% of 20
+        Assert.AreEqual("Developing", grading.TestResults[0].LevelText);
+    }
+
+    [TestMethod]
+    public void ClearedRemarks_RefillWhenTheScoreChanges()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        grading.Remarks = "";
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        StringAssert.Contains(grading.Remarks, "Excellent job");
+    }
+
+    [TestMethod]
+    public void EditedRemarks_AreKeptWhenTheScoreChanges()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        grading.Remarks = "My own words";
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        Assert.AreEqual("My own words", grading.Remarks);
+    }
+
+    [TestMethod]
     public void FeedbackHtml_ListsEachRequirement_AndOmitsEmptyComment()
     {
         var grading = new GradingViewModel();
