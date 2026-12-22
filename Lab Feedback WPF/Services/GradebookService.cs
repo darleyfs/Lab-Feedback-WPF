@@ -100,11 +100,18 @@ namespace Lab_Feedback_WPF.Services
         {
             if (!Directory.Exists(rootFolder)) return new List<string>();
 
-            return Directory.GetDirectories(rootFolder)
-                .Where(d => GetGradebookFiles(d).Count > 0)
-                .Select(Path.GetFileName)
-                .OfType<string>()
-                .ToList();
+            try
+            {
+                return Directory.GetDirectories(rootFolder)
+                    .Where(d => GetGradebookFiles(d).Count > 0)
+                    .Select(Path.GetFileName)
+                    .OfType<string>()
+                    .ToList();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return new List<string>();
+            }
         }
 
         private static List<string> GetGradebookFiles(string folder)
@@ -115,7 +122,7 @@ namespace Lab_Feedback_WPF.Services
                     .Where(f => Path.GetFileName(f).Contains("gradebook", StringComparison.OrdinalIgnoreCase))
                     .ToList();
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return new List<string>();
             }

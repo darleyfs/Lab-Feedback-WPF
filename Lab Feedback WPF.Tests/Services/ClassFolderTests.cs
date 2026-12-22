@@ -94,7 +94,50 @@ public class ClassFolderTests
     [TestMethod]
     public void UnreadableSection_IsSkipped_AndTheOthersLoad()
     {
-        var section = Directory.CreateDirectory(Path.Combine(_root, "01"));
+        Directory.CreateDirectory(Path.Combine(_root, "01"));
+
+        var folder = LoadWhileDenied(Path.Combine(_root, "01"), "02/Young_Yan-0004");
+
+        CollectionAssert.AreEqual(new[] { "Young" }, LastNames(folder));
+        CollectionAssert.AreEqual(new[] { "01" }, folder.Skipped.ToArray());
+    }
+
+    [TestMethod]
+    public void UnreadableClassFolder_IsReported()
+    {
+        var folder = LoadWhileDenied(_root);
+
+        Assert.AreEqual(0, folder.Students.Count);
+        CollectionAssert.AreEqual(new[] { _root }, folder.Skipped.ToArray());
+    }
+
+    [TestMethod]
+    public void SectionThatIsABrokenLink_IsSkipped_AndTheOthersLoad()
+    {
+        var link = Path.Combine(_root, "01");
+        var target = Directory.CreateDirectory(_root + "_target");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target.FullName}\"")
+            { CreateNoWindow = true })!.WaitForExit();
+        target.Delete();
+        Assert.AreNotEqual((FileAttributes)(-1), new DirectoryInfo(link).Attributes, "the link was made");
+
+        try
+        {
+            var folder = Load("02/Young_Yan-0004");
+
+            CollectionAssert.AreEqual(new[] { "Young" }, LastNames(folder));
+            CollectionAssert.AreEqual(new[] { "01" }, folder.Skipped.ToArray());
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    /// <summary>Loads the class folder while <paramref name="denied"/> exists but can't be listed.</summary>
+    private ClassFolder LoadWhileDenied(string denied, params string[] folders)
+    {
+        var section = new DirectoryInfo(denied);
         var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
         var deny = new FileSystemAccessRule(everyone, FileSystemRights.ListDirectory, AccessControlType.Deny);
         var security = section.GetAccessControl();
@@ -102,10 +145,7 @@ public class ClassFolderTests
         section.SetAccessControl(security);
         try
         {
-            var folder = Load("02/Young_Yan-0004");
-
-            CollectionAssert.AreEqual(new[] { "Young" }, LastNames(folder));
-            CollectionAssert.AreEqual(new[] { "01" }, folder.Skipped.ToArray());
+            return Load(folders);
         }
         finally
         {
