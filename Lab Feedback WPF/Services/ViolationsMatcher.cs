@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Lab_Feedback_WPF.Services
 {
@@ -60,9 +61,10 @@ namespace Lab_Feedback_WPF.Services
             if (string.IsNullOrEmpty(text))
                 return new List<MatchInfo>();
 
-            // Strip comments so terms like "try" are not flagged when they appear in comments.
-            // Positions in searchableText correspond 1-to-1 with the original text.
-            string searchableText = StripComments(text);
+            // Strip comments and literals so terms like "try" are not flagged when they appear in them.
+            // Positions in the stripped texts correspond 1-to-1 with the original text.
+            string code = StripCommentsAndLiterals(text);
+            string codeWithLiterals = StripComments(text);
 
             // Get all search strings sorted by length (longest first) to prioritize longer matches
             var sortedSearchStrings = _searchStrings.Where(s => !string.IsNullOrEmpty(s))
@@ -77,6 +79,8 @@ namespace Lab_Feedback_WPF.Services
                 bool isMethodPattern = searchString.EndsWith("()") && searchString.Length > 2
                     && searchString[..^2].All(c => char.IsLetterOrDigit(c) || c == '_');
                 string effectiveSearch = isMethodPattern ? searchString[..^2] : searchString;
+                // An escape like \0 can only be written inside a literal.
+                string searchableText = searchString[0] == '\\' ? codeWithLiterals : code;
 
                 int startIndex = 0;
                 while (startIndex < searchableText.Length)
@@ -170,53 +174,23 @@ namespace Lab_Feedback_WPF.Services
             }).ToList();
         }
 
+        // Everything that can hide a comment or be hidden by one. Alternatives are tried in order at each position.
+        private static readonly Regex CommentOrLiteral = new("""
+            (?<comment> //[^\n]* | /\*[\s\S]*?(?:\*/|\z) )
+            | (?<!\w)(?:u8|[uUL])?R"(?<delimiter>[^()\\\s]{0,16})\([\s\S]*?\)\k<delimiter>"
+            | "(?:\\\r?\n|\\.|[^"\\\n])*"?    # a string or character ends with its line, so an unclosed one can't hide the next
+            | '(?:\\\r?\n|\\.|[^'\\\n])*'?
+            | \b\d(?:'?[\w.])*                # a number, so the ' in 1'000 doesn't open a character
+            """, RegexOptions.IgnorePatternWhitespace);
+
         // Replaces C++ comment content with spaces so positions are preserved.
-        // String literals are tracked to avoid treating // or /* inside strings as comments.
-        internal static string StripComments(string text)
-        {
-            var result = text.ToCharArray();
-            int i = 0;
-            bool inString = false;
-            bool inChar = false;
+        internal static string StripComments(string text) =>
+            CommentOrLiteral.Replace(text, m => m.Groups["comment"].Success ? Blank(m.Value) : m.Value);
 
-            while (i < text.Length)
-            {
-                if (inString)
-                {
-                    if (text[i] == '\\' && i + 1 < text.Length) i += 2;
-                    else if (text[i] == '"') { inString = false; i++; }
-                    else i++;
-                }
-                else if (inChar)
-                {
-                    if (text[i] == '\\' && i + 1 < text.Length) i += 2;
-                    else if (text[i] == '\'') { inChar = false; i++; }
-                    else i++;
-                }
-                else if (text[i] == '"') { inString = true; i++; }
-                else if (text[i] == '\'') { inChar = true; i++; }
-                else if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '/')
-                {
-                    while (i < text.Length && text[i] != '\n') { result[i] = ' '; i++; }
-                }
-                else if (i + 1 < text.Length && text[i] == '/' && text[i + 1] == '*')
-                {
-                    result[i] = ' '; result[i + 1] = ' '; i += 2;
-                    while (i < text.Length)
-                    {
-                        if (i + 1 < text.Length && text[i] == '*' && text[i + 1] == '/')
-                        {
-                            result[i] = ' '; result[i + 1] = ' '; i += 2; break;
-                        }
-                        if (text[i] != '\n') result[i] = ' ';
-                        i++;
-                    }
-                }
-                else i++;
-            }
+        private static string StripCommentsAndLiterals(string text) =>
+            CommentOrLiteral.Replace(text, m => char.IsDigit(m.Value[0]) ? m.Value : Blank(m.Value));
 
-            return new string(result);
-        }
+        private static string Blank(string text) => Regex.Replace(text, @"[^\n]", " ");
 
         private bool IsWordBoundaryBefore(string text, int index)
         {
@@ -252,28 +226,10 @@ namespace Lab_Feedback_WPF.Services
             }
             else
             {
-                // For symbol-only strings, check that they're not part of longer symbol sequences
-                // Check character before the match
-                if (index > 0)
-                {
-                    char charBefore = text[index - 1];
-                    // If the character before is the same type of symbol, it's not an exact match
-                    if (!char.IsWhiteSpace(charBefore) && !char.IsLetterOrDigit(charBefore))
-                    {
-                        return false;
-                    }
-                }
-
-                // Check character after the match
-                if (index + searchString.Length < text.Length)
-                {
-                    char charAfter = text[index + searchString.Length];
-                    // If the character after is the same type of symbol, it's not an exact match
-                    if (!char.IsWhiteSpace(charAfter) && !char.IsLetterOrDigit(charAfter))
-                    {
-                        return false;
-                    }
-                }
+                // For symbol-only strings, check that they're not part of a longer operator, like && or &=
+                int end = index + searchString.Length;
+                if (index > 0 && text[index - 1] == searchString[0]) return false;
+                if (end < text.Length && (text[end] == searchString[^1] || text[end] == '=')) return false;
             }
 
             return true;

@@ -53,8 +53,8 @@ namespace Lab_Feedback_WPF.Services
     }
 
     /// <summary>
-    /// Finds banned terms (language features PG1 doesn't allow) in student code. Comments are
-    /// ignored. Violations are evidence for the grader; they don't change the grade.
+    /// Finds banned terms (language features PG1 doesn't allow) in student code. Comments and
+    /// the text inside literals are ignored. Violations are evidence for the grader; they don't change the grade.
     /// </summary>
     public static class ViolationCheck
     {
