@@ -28,12 +28,111 @@ public class MainWindowViewModelTests
     }
 
     [TestCleanup]
-    public void RestoreSynchronizationContext() => SynchronizationContext.SetSynchronizationContext(null);
+    public void Cleanup()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        if (_folder != null) Directory.Delete(Path.GetDirectoryName(_folder)!, recursive: true);
+    }
 
     private string[] Listed() => _vm.Assignments.Select(a => a.Name!).ToArray();
 
     private void CancelJanes() =>
         _extractions.Cancel(_extractions.Cards.Single(c => c.Title == "Smith, Jane · Oct 5, 10:00 AM"));
+
+    // ─── Opening an assignment ────────────────────────────────────────────────
+
+    private string? _folder;
+
+    private Assignment Lab2(params (string File, string Text)[] files)
+    {
+        _folder = Path.Combine(Path.GetTempPath(), $"open_assignment_test_{Guid.NewGuid():N}", "Lab 2");
+        Directory.CreateDirectory(_folder);
+        foreach (var (file, text) in files)
+            File.WriteAllText(Path.Combine(_folder, file), text);
+        return new Assignment("Lab 2", _folder);
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignment_ShowsItsPrimaryFile()
+    {
+        _vm.SelectedAssignment = Lab2(("Other.h", "int other;"), ("Submission.cpp", "auto x = 1;"));
+
+        Assert.AreEqual("Submission.cpp", _vm.SelectedTab!.FileName);
+        Assert.IsTrue(_vm.SelectedTab.IsSelected);
+        Assert.AreEqual("auto x = 1;", _vm.SelectedFileContent);
+        Assert.IsFalse(_vm.IsEmptyState);
+        Assert.AreEqual(2, _vm.FileTabs.Count);
+        Assert.AreEqual(1, _vm.ViolationCount);
+        CollectionAssert.AreEqual(new[] { 1 }, _vm.ViolationLines.ToArray());
+    }
+
+    [TestMethod]
+    public void SwitchingTabs_ShowsThatFilesCodeAndViolations()
+    {
+        _vm.SelectedAssignment = Lab2(("Other.h", "int a;\ngoto b;"), ("Submission.cpp", "auto x = 1;"));
+        var opened = _vm.SelectedTab!;
+
+        _vm.SelectedTab = _vm.FileTabs.Single(t => t.FileName == "Other.h");
+
+        Assert.IsFalse(opened.IsSelected);
+        Assert.AreEqual("int a;\ngoto b;", _vm.SelectedFileContent);
+        CollectionAssert.AreEqual(new[] { 2 }, _vm.ViolationLines.ToArray());
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignment_HidesTheGradeOverview()
+    {
+        _vm.IsGradeOverviewVisible = true;
+
+        _vm.SelectedAssignment = Lab2(("Submission.cpp", "int x = 1;"));
+
+        Assert.IsFalse(_vm.IsGradeOverviewVisible);
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignmentWithNoStudentFiles_ToastsTheProblem_AndStaysEmpty()
+    {
+        _vm.SelectedStudent = _ada;
+        _vm.IsGradeOverviewVisible = true;
+
+        _vm.SelectedAssignment = Lab2(("Utility.h", ""));
+
+        Assert.IsTrue(_vm.IsEmptyState);
+        Assert.IsFalse(_vm.IsGradeOverviewVisible);
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada · Lab 2: There may be a problem with the folder structure." }, _toasts);
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignmentWithALockedFile_OpensTheRest_AndToastsItsName()
+    {
+        _vm.SelectedStudent = _ada;
+        var assignment = Lab2(("Other.h", "goto a;"), ("Submission.cpp", "auto x = 1;"));
+
+        using (new FileStream(Path.Combine(_folder!, "Other.h"), FileMode.Open, FileAccess.Read, FileShare.None))
+            _vm.SelectedAssignment = assignment;
+
+        Assert.AreEqual("auto x = 1;", _vm.SelectedFileContent);
+        Assert.AreEqual("Missing", _vm.StatusBuilds, "the status bar belongs to this submission");
+        StringAssert.Contains(_toasts.Single(), "Other.h could not be read");
+    }
+
+    [TestMethod]
+    public void Markers_ShowInTheStatusBar_AndNeverReachTheFeedback()
+    {
+        var vm = new MainWindowViewModel(_extractions, MarkerSet.Parse("""{ "markers": { "bx": "Lab 2" } }"""));
+
+        // Tested, and with the policy zero ticked, because only that feedback names what was found.
+        vm.SelectedAssignment = Lab2(("Submission.cpp", "auto total_bx = 1;"), ("output.log", ""), ("results.json", """{ "name": "Lab 2", "results": [] }"""));
+        vm.GradingVM.Deductions.Single(d => d.Label == "Violates external resource policy").IsApplied = true;
+        var html = vm.GradingVM.GenerateFeedbackHtml();
+
+        Assert.AreEqual("1", vm.MarkerStatus);
+        CollectionAssert.AreEqual(new[] { 1 }, vm.ViolationLines.ToArray());
+        StringAssert.Contains(html, "<code>auto</code>");
+        Assert.IsFalse(html.Contains("bx"));
+    }
+
+    // ─── Selecting a student ──────────────────────────────────────────────────
 
     [TestMethod]
     public void SelectingBWhileAUnzips_AKeepsRunning_AndAsAssignmentsNeverFillTheList()

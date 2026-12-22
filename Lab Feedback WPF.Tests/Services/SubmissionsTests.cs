@@ -66,7 +66,7 @@ public class SubmissionsTests
         var assignments = (await new Extractions().PrepareAsync(_student, "Lovelace, Ada")).Assignments;
 
         var opened = Submissions.Open(assignments.Single());
-        Assert.AreEqual("second", File.ReadAllText(opened.PrimaryFile!));
+        Assert.AreEqual("second", opened.PrimaryFile!.Code);
     }
 
     private const string OldAttempt = "submission_2026-10-01_10-00-00";
@@ -429,8 +429,8 @@ public class SubmissionsTests
         var submission = Submissions.Open(Assignment("Lab 3A"));
 
         CollectionAssert.AreEquivalent(new[] { "StudentWork.h", "Submission.cpp" },
-            submission.StudentFiles.Select(Path.GetFileName).ToArray());
-        Assert.AreEqual("Submission.cpp", Path.GetFileName(submission.PrimaryFile));
+            submission.StudentFiles.Select(f => f.Name).ToArray());
+        Assert.AreEqual("Submission.cpp", submission.PrimaryFile!.Name);
         Assert.AreEqual("Lab 3A", submission.Results!.Name);
         Assert.AreEqual(2, submission.BuildLog!.Count);
         Assert.AreEqual(85, submission.BuildLog[^1].Number);
@@ -443,7 +443,7 @@ public class SubmissionsTests
         Write("Lab 2/Lab 2/StudentWork.h");
         Write("Lab 2/Lab 2/Other.cpp");
 
-        Assert.AreEqual("StudentWork.h", Path.GetFileName(Submissions.Open(Assignment("Lab 2")).PrimaryFile));
+        Assert.AreEqual("StudentWork.h", Submissions.Open(Assignment("Lab 2")).PrimaryFile!.Name);
     }
 
     [TestMethod]
@@ -456,8 +456,8 @@ public class SubmissionsTests
 
         var submission = Submissions.Open(Assignment("PracticalShop"));
 
-        Assert.AreEqual("PracticalShop.cpp", Path.GetFileName(submission.PrimaryFile));
-        Assert.IsFalse(submission.StudentFiles.Any(f => f.EndsWith("ShopUtils.cpp")));
+        Assert.AreEqual("PracticalShop.cpp", submission.PrimaryFile!.Name);
+        Assert.IsFalse(submission.StudentFiles.Any(f => f.Name == "ShopUtils.cpp"));
         Assert.AreEqual(72, submission.BuildLog!.Single().Number);
     }
 
@@ -470,7 +470,7 @@ public class SubmissionsTests
 
         var submission = Submissions.Open(Assignment("Midterm_Practical_Highscore"));
 
-        Assert.AreEqual("HighScore_Table.cpp", Path.GetFileName(submission.PrimaryFile));
+        Assert.AreEqual("HighScore_Table.cpp", submission.PrimaryFile!.Name);
     }
 
     [TestMethod]
@@ -478,7 +478,7 @@ public class SubmissionsTests
     {
         Write("PracticalNew/Main.cpp");
 
-        Assert.AreEqual("Main.cpp", Path.GetFileName(Submissions.Open(Assignment("PracticalNew")).PrimaryFile));
+        Assert.AreEqual("Main.cpp", Submissions.Open(Assignment("PracticalNew")).PrimaryFile!.Name);
     }
 
     [TestMethod]
@@ -564,5 +564,36 @@ public class SubmissionsTests
 
         Assert.IsNull(submission.Results);
         CollectionAssert.Contains(submission.Problems.ToList(), "The autograder's results.json could not be read.");
+    }
+
+    [TestMethod]
+    public void Open_LockedResultsAndBuildLog_AreReported()
+    {
+        Write("Lab 2/Submission.cpp");
+        Write("Lab 2/results.json", ValidResults);
+        Write("Lab 2/hdkvkt.txt");
+
+        using var results = new FileStream(Path.Combine(_student, "Lab 2", "results.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var buildLog = new FileStream(Path.Combine(_student, "Lab 2", "hdkvkt.txt"), FileMode.Open, FileAccess.Read, FileShare.None);
+        var submission = Submissions.Open(Assignment("Lab 2"));
+
+        Assert.AreEqual("Submission.cpp", submission.PrimaryFile!.Name);
+        CollectionAssert.AreEqual(
+            new[] { "The autograder's results.json could not be read.", "The build log could not be read." }, submission.Problems.ToArray());
+    }
+
+    [TestMethod]
+    public void Open_FindsViolations_AndMarkersOnlyWhenGivenAMarkerSet()
+    {
+        Write("Lab 2/Submission.cpp", "auto total_bx = 1;");
+        Write("Lab 2/Utility.h", "auto hidden_bx = 1;");
+        var markerSet = MarkerSet.Parse("""{ "markers": { "bx": "Lab 2" } }""");
+
+        var submission = Submissions.Open(Assignment("Lab 2"), markerSet);
+
+        Assert.AreEqual(1, submission.Violations.Total, "starter files are not checked");
+        CollectionAssert.AreEqual(new[] { "the <code>auto</code> keyword" }, submission.ViolationNames.ToArray());
+        CollectionAssert.AreEqual(new[] { "total_bx" }, submission.Markers.Terms.ToArray());
+        Assert.AreEqual(0, Submissions.Open(Assignment("Lab 2")).Markers.Total);
     }
 }

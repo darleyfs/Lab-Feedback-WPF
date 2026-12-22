@@ -1,4 +1,4 @@
-using System.IO;
+using Lab_Feedback_WPF.Services;
 
 namespace Lab_Feedback_WPF.ViewModels
 {
@@ -6,8 +6,8 @@ namespace Lab_Feedback_WPF.ViewModels
     {
         private bool _isSelected;
 
-        public string FilePath { get; }
-        public string FileName => Path.GetFileName(FilePath);
+        public StudentFile File { get; }
+        public string FileName => File.Name;
 
         public bool IsSelected
         {
@@ -15,6 +15,6 @@ namespace Lab_Feedback_WPF.ViewModels
             set => SetField(ref _isSelected, value);
         }
 
-        public FileTabViewModel(string filePath) => FilePath = filePath;
+        public FileTabViewModel(StudentFile file) => File = file;
     }
 }
