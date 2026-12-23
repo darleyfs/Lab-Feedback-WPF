@@ -35,7 +35,7 @@ One upload of a student's work for an assignment. A student may upload several; 
 _Avoid_: upload, try, submission
 
 **Extraction**:
-Unzipping the zips of one attempt, or of the student's folder when there are no attempts. A grader can have several extractions running at once, for one student or several.
+Unzipping the zips of one attempt, or of the student's folder when there are no attempts. A grader can have extractions running for several students at once; each student has one.
 _Avoid_: job, operation
 
 **Starter file**:

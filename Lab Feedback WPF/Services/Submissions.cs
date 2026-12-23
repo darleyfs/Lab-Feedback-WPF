@@ -64,9 +64,9 @@ namespace Lab_Feedback_WPF.Services
         /// Unzips the student's newest attempt (or the student folder when there are no attempts) and
         /// returns the assignments found. Once the newest attempt holds no zip, its contents move into
         /// the student folder, and it and the older attempts are deleted. Changes the folder on disk.
-        /// <paramref name="createProgress"/> is only called when there is something to unzip.
+        /// <paramref name="progress"/> is only started when there is something to unzip.
         /// </summary>
-        public static async Task<PreparedStudent> PrepareAsync(string studentFolder, Func<IExtractionProgress>? createProgress)
+        public static async Task<PreparedStudent> PrepareAsync(string studentFolder, IExtractionProgress? progress)
         {
             if (!Directory.Exists(studentFolder)) return new PreparedStudent(new List<Assignment>(), false);
 
@@ -76,10 +76,8 @@ namespace Lab_Feedback_WPF.Services
             string? problem = null;
             if (zips.Length > 0)
             {
-                var progress = createProgress?.Invoke();
-                var id = Guid.NewGuid().ToString();
-                var token = progress?.AddOperation(id, Path.GetFileName(zipFolder), zips.Length);
-                problem = await ExtractZipsAsync(zipFolder, zips, id, token, progress);
+                var token = progress?.Start(Path.GetFileName(zipFolder), zips.Length) ?? CancellationToken.None;
+                problem = await ExtractZipsAsync(zipFolder, zips, token, progress);
             }
 
             // A zip left in the newest attempt means it was cancelled or had a bad zip: leave every
@@ -302,26 +300,26 @@ namespace Lab_Feedback_WPF.Services
         // ─── Zips ─────────────────────────────────────────────────────────────
 
         /// <summary>Extracts <paramref name="zipFiles"/> into <paramref name="folder"/>, then deletes them. Returns what went wrong, or null.</summary>
-        private static async Task<string?> ExtractZipsAsync(string folder, string[] zipFiles, string operationId,
-            ExtractionOperationToken? token, IExtractionProgress? progress)
+        private static async Task<string?> ExtractZipsAsync(string folder, string[] zipFiles,
+            CancellationToken token, IExtractionProgress? progress)
         {
             var errors = new List<string>();
             try
             {
                 for (var i = 0; i < zipFiles.Length; i++)
                 {
-                    if (token?.CancellationToken.IsCancellationRequested == true) return null;
+                    if (token.IsCancellationRequested) return null;
 
                     var fileName = Path.GetFileName(zipFiles[i]);
-                    progress?.UpdateOperation(operationId, i, $"Extracting: {fileName}");
+                    progress?.Update(i, $"Extracting: {fileName}");
 
                     try
                     {
-                        await ExtractZipAsync(zipFiles[i], folder, token?.CancellationToken ?? CancellationToken.None);
+                        await ExtractZipAsync(zipFiles[i], folder, token);
                         // ✕ can land after the last entry was checked but before this continuation runs.
-                        token?.CancellationToken.ThrowIfCancellationRequested();
+                        token.ThrowIfCancellationRequested();
                         File.Delete(zipFiles[i]);
-                        progress?.UpdateOperation(operationId, i + 1, $"Done: {fileName}");
+                        progress?.Update(i + 1, $"Done: {fileName}");
                     }
                     catch (OperationCanceledException)
                     {
@@ -330,24 +328,24 @@ namespace Lab_Feedback_WPF.Services
                     catch (Exception ex)
                     {
                         errors.Add(ex.Message);
-                        progress?.UpdateOperation(operationId, i + 1, $"Error: {ex.Message}");
+                        progress?.Update(i + 1, $"Error: {ex.Message}");
                         await Task.Delay(1000);
                     }
                 }
 
                 if (errors.Count == 0)
                 {
-                    progress?.CompleteOperation(operationId);
+                    progress?.Complete();
                     return null;
                 }
 
                 var problem = string.Join(" ", errors);
-                progress?.FailOperation(operationId, problem);
+                progress?.Fail(problem);
                 return problem;
             }
             catch (Exception ex)
             {
-                progress?.FailOperation(operationId, ex.Message);
+                progress?.Fail(ex.Message);
                 return ex.Message;
             }
         }

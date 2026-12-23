@@ -72,13 +72,6 @@ public class SubmissionsTests
     private const string OldAttempt = "submission_2026-10-01_10-00-00";
     private const string NewAttempt = "submission_2026-10-05_10-00-00";
 
-    private static CancellationTokenSource Cancelled()
-    {
-        var source = new CancellationTokenSource();
-        source.Cancel();
-        return source;
-    }
-
     private bool ZipStillThere(string attempt, string zip) => File.Exists(Path.Combine(_student, attempt, zip));
 
     // ─── Only the latest attempt ──────────────────────────────────────────────
@@ -98,7 +91,7 @@ public class SubmissionsTests
         ZipTwoDifferentAttempts();
         var progress = new RecordingProgress();
 
-        var assignments = (await Submissions.PrepareAsync(_student, () => progress)).Assignments;
+        var assignments = (await Submissions.PrepareAsync(_student, progress)).Assignments;
 
         CollectionAssert.AreEqual(new[] { NewAttempt }, progress.Titles);
         CollectionAssert.AreEqual(new[] { "PracticalShop" }, assignments.Select(a => a.Name).ToArray());
@@ -114,7 +107,7 @@ public class SubmissionsTests
         Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
         var progress = new RecordingProgress();
 
-        var assignments = (await Submissions.PrepareAsync(_student, () => progress)).Assignments;
+        var assignments = (await Submissions.PrepareAsync(_student, progress)).Assignments;
 
         CollectionAssert.AreEqual(new[] { NewAttempt }, progress.Titles);
         Assert.AreEqual(0, progress.FailureMessages.Count);
@@ -128,8 +121,7 @@ public class SubmissionsTests
         Write($"{OldAttempt}/PracticalShop/PracticalShop.cpp", "old");
         Zip($"{NewAttempt}/b.zip", ("PracticalShop/PracticalShop.cpp", "new"));
 
-        var assignments = (await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            _ => Cancelled(), onFirstUpdate: _ => { }))).Assignments;
+        var assignments = (await Submissions.PrepareAsync(_student, new CancelledProgress())).Assignments;
 
         Assert.AreEqual(0, assignments.Count);
     }
@@ -139,8 +131,7 @@ public class SubmissionsTests
     {
         ZipTwoDifferentAttempts();
 
-        var prepared = await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            _ => Cancelled(), onFirstUpdate: _ => { }));
+        var prepared = await Submissions.PrepareAsync(_student, new CancelledProgress());
 
         Assert.IsTrue(prepared.LatestAttemptLeftZipped);
         Assert.IsTrue(ZipStillThere(OldAttempt, "a.zip"));
@@ -152,8 +143,7 @@ public class SubmissionsTests
     public async Task Prepare_SelectingAgainAfterCancellingTheNewest_FinishesAndDeletesTheOlderAttempts()
     {
         ZipTwoDifferentAttempts();
-        await Submissions.PrepareAsync(_student, () => new CancellingProgress(
-            _ => Cancelled(), onFirstUpdate: _ => { }));
+        await Submissions.PrepareAsync(_student, new CancelledProgress());
 
         var finished = await Submissions.PrepareAsync(_student, null);
 
@@ -207,6 +197,32 @@ public class SubmissionsTests
         Assert.AreEqual(CardStatus.Failed, card!.Status);
     }
 
+    [TestMethod]
+    public void Prepare_CancelledDuringTheWaitAfterABadZip_EndsItsCardAsCancelled()
+    {
+        File.WriteAllText(CreateFile("bad.zip"), "not a zip");
+        var ui = new QueuedSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            var owner = new Extractions();
+            var run = owner.PrepareAsync(_student, "Lovelace, Ada");
+            ui.WaitForPost();
+            var card = owner.Cards.Single();
+            ui.PumpUntil(() => card.CurrentFile.StartsWith("Error:"));
+
+            owner.Cancel(card);
+            ui.PumpUntilCompleted(run);
+
+            Assert.AreEqual(CardStatus.Cancelled, card.Status);
+            Assert.AreEqual("Cancelled", card.CurrentFile);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+    }
+
     /// <summary>Holds every await continuation until the test runs it, so a test decides what happens first.</summary>
     private sealed class QueuedSynchronizationContext : SynchronizationContext
     {
@@ -216,12 +232,14 @@ public class SubmissionsTests
 
         public void WaitForPost() => Assert.IsTrue(SpinWait.SpinUntil(() => _posts.Count > 0, 10_000));
 
-        public void PumpUntilCompleted(Task task)
+        public void PumpUntilCompleted(Task task) => PumpUntil(() => task.IsCompleted);
+
+        public void PumpUntil(Func<bool> done)
         {
             var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (!task.IsCompleted && DateTime.UtcNow < deadline)
+            while (!done() && DateTime.UtcNow < deadline)
                 if (_posts.TryTake(out var post, 50)) post.Run(post.State);
-            Assert.IsTrue(task.IsCompleted);
+            Assert.IsTrue(done());
         }
     }
 
@@ -246,7 +264,7 @@ public class SubmissionsTests
         var blocker = Directory.CreateDirectory(Path.Combine(_student, NewAttempt, "Lab 1", "Submission.cpp"));
         var progress = new RecordingProgress();
 
-        var prepared = await Submissions.PrepareAsync(_student, () => progress);
+        var prepared = await Submissions.PrepareAsync(_student, progress);
 
         Assert.IsTrue(ZipStillThere(NewAttempt, "b.zip"), "the zip holds the only copy of the file");
         Assert.IsTrue(prepared.LatestAttemptLeftZipped);
@@ -351,47 +369,24 @@ public class SubmissionsTests
         public List<string> Titles { get; } = new();
         public List<string> FailureMessages { get; } = new();
 
-        public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
+        public CancellationToken Start(string folderName, int totalFiles)
         {
-            Titles.Add(title);
-            return new ExtractionOperationToken(CancellationToken.None);
+            Titles.Add(folderName);
+            return CancellationToken.None;
         }
 
-        public void UpdateOperation(string id, int current, string fileName) { }
-        public void CompleteOperation(string id) { }
-        public void FailOperation(string id, string message) => FailureMessages.Add(message);
+        public void Update(int current, string fileName) { }
+        public void Complete() { }
+        public void Fail(string message) => FailureMessages.Add(message);
     }
 
-    /// <summary>
-    /// Gives each attempt the token source <c>sourceFor</c> picks by title, and runs <c>onFirstUpdate</c>
-    /// on that source when its extraction starts.
-    /// </summary>
-    private sealed class CancellingProgress : IExtractionProgress
+    /// <summary>Hands out a token that is already cancelled.</summary>
+    private sealed class CancelledProgress : IExtractionProgress
     {
-        private readonly Func<string, CancellationTokenSource> _sourceFor;
-        private readonly Action<CancellationTokenSource> _onFirstUpdate;
-        private readonly Dictionary<string, CancellationTokenSource> _sources = new();
-
-        public CancellingProgress(Func<string, CancellationTokenSource> sourceFor, Action<CancellationTokenSource> onFirstUpdate)
-        {
-            _sourceFor = sourceFor;
-            _onFirstUpdate = onFirstUpdate;
-        }
-
-        public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
-        {
-            var source = _sourceFor(title);
-            _sources[id] = source;
-            return new ExtractionOperationToken(source.Token);
-        }
-
-        public void UpdateOperation(string id, int current, string fileName)
-        {
-            if (_sources.Remove(id, out var source)) _onFirstUpdate(source);
-        }
-
-        public void CompleteOperation(string id) { }
-        public void FailOperation(string id, string message) { }
+        public CancellationToken Start(string folderName, int totalFiles) => new(true);
+        public void Update(int current, string fileName) { }
+        public void Complete() { }
+        public void Fail(string message) { }
     }
 
     [TestMethod]
@@ -407,14 +402,14 @@ public class SubmissionsTests
     }
 
     [TestMethod]
-    public async Task Prepare_OnlyCreatesProgressWhenThereIsSomethingToUnzip()
+    public async Task Prepare_OnlyStartsProgressWhenThereIsSomethingToUnzip()
     {
         Write("Lab 2/Submission.cpp");
-        var created = false;
+        var progress = new RecordingProgress();
 
-        await Submissions.PrepareAsync(_student, () => { created = true; throw new AssertFailedException("no zips, no dialog"); });
+        await Submissions.PrepareAsync(_student, progress);
 
-        Assert.IsFalse(created);
+        Assert.AreEqual(0, progress.Titles.Count, "no zips, no card");
     }
 
     [TestMethod]
@@ -435,7 +430,7 @@ public class SubmissionsTests
         Zip("upload.zip", ("Lab 2/why?.cpp", "bad name"), ("Lab 2/Submission.cpp", ""));
         var progress = new RecordingProgress();
 
-        var prepared = await Submissions.PrepareAsync(_student, () => progress);
+        var prepared = await Submissions.PrepareAsync(_student, progress);
 
         Assert.IsTrue(File.Exists(Path.Combine(_student, "Lab 2", "Submission.cpp")));
         Assert.IsTrue(File.Exists(Path.Combine(_student, "upload.zip")));

@@ -37,17 +37,16 @@ internal sealed class FakeUnzip
         return _gates.TryGetValue(key, out var gate) ? gate : _gates[key] = new TaskCompletionSource<bool>();
     }
 
-    public async Task<PreparedStudent> Prepare(string folder, Func<IExtractionProgress> createProgress)
+    public async Task<PreparedStudent> Prepare(string folder, IExtractionProgress progress)
     {
         Calls.Add(folder);
         var attempt = _attempts[folder];
-        var progress = createProgress();
-        var token = progress.AddOperation(attempt, attempt, 1).CancellationToken;
+        var token = progress.Start(attempt, 1);
         Tokens.Add(token);
         var left = new PreparedStudent(new List<Assignment>(), true);
         if (token.IsCancellationRequested) return left;
 
-        progress.UpdateOperation(attempt, 0, "Extracting: a.zip");
+        progress.Update(0, "Extracting: a.zip");
         var gate = Gate(folder, attempt);
         token.Register(() => gate.TrySetResult(false));
 
@@ -56,12 +55,12 @@ internal sealed class FakeUnzip
         if (token.IsCancellationRequested) return left;
         if (!unzippedOk)
         {
-            progress.FailOperation(attempt, "Bad zip.");
+            progress.Fail("Bad zip.");
             return left with { Problem = "Bad zip." };
         }
 
-        progress.UpdateOperation(attempt, 1, "Done: a.zip");
-        progress.CompleteOperation(attempt);
+        progress.Update(1, "Done: a.zip");
+        progress.Complete();
         return new PreparedStudent(new List<Assignment> { new(attempt, folder) }, false);
     }
 }

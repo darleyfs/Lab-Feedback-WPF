@@ -60,7 +60,7 @@ namespace Lab_Feedback_WPF.Services
     /// </summary>
     public sealed class Extractions : ViewModelBase
     {
-        public delegate Task<PreparedStudent> Prepare(string studentFolder, Func<IExtractionProgress> createProgress);
+        public delegate Task<PreparedStudent> Prepare(string studentFolder, IExtractionProgress progress);
 
         private readonly Prepare _prepare;
         private readonly Dictionary<string, Task<PreparedStudent>> _running = new(StringComparer.OrdinalIgnoreCase);
@@ -90,13 +90,13 @@ namespace Lab_Feedback_WPF.Services
             var progress = new StudentProgress(this, studentName);
             try
             {
-                return await _prepare(studentFolder, () => progress);
+                return await _prepare(studentFolder, progress);
             }
             finally
             {
                 _running.Remove(studentFolder);
-                // A run that threw can leave cards nothing will end, which would keep the dialog open.
-                foreach (var card in progress.Cards) End(card, CardStatus.Failed);
+                // A run that threw can leave a card nothing will end, which would keep the dialog open.
+                if (progress.Card != null) End(progress.Card, CardStatus.Failed);
             }
         }
 
@@ -142,37 +142,32 @@ namespace Lab_Feedback_WPF.Services
                 : $"{student} · {uploaded.ToString("MMM d, h:mm tt", CultureInfo.InvariantCulture)}";
         }
 
-        /// <summary>What one student's <see cref="Submissions.PrepareAsync"/> reports into.</summary>
+        /// <summary>What one student's <see cref="Submissions.PrepareAsync"/> reports into. It holds the one card that run starts.</summary>
         private sealed class StudentProgress(Extractions owner, string student) : IExtractionProgress
         {
-            private readonly Dictionary<string, ExtractionCard> _cards = new();
+            public ExtractionCard? Card { get; private set; }
 
-            public IEnumerable<ExtractionCard> Cards => _cards.Values;
-
-            public ExtractionOperationToken AddOperation(string id, string title, int totalFiles)
+            public CancellationToken Start(string folderName, int totalFiles)
             {
-                var card = new ExtractionCard(CardTitle(student, title), totalFiles);
-                _cards[id] = card;
-                owner.Add(card);
-                return new ExtractionOperationToken(card.Cts.Token);
+                Card = new ExtractionCard(CardTitle(student, folderName), totalFiles);
+                owner.Add(Card);
+                return Card.Cts.Token;
             }
 
-            public void UpdateOperation(string id, int current, string fileName)
+            public void Update(int current, string fileName)
             {
-                var card = _cards[id];
-                if (card.HasEnded) return;
-                card.Status = CardStatus.Running;
-                card.Current = current;
-                card.CurrentFile = fileName;
+                if (Card!.HasEnded) return;
+                Card.Status = CardStatus.Running;
+                Card.Current = current;
+                Card.CurrentFile = fileName;
             }
 
-            public void CompleteOperation(string id) => owner.End(_cards[id], CardStatus.Done);
+            public void Complete() => owner.End(Card!, CardStatus.Done);
 
-            public void FailOperation(string id, string message)
+            public void Fail(string message)
             {
-                var card = _cards[id];
-                if (!card.HasEnded) card.CurrentFile = $"Error: {message}";
-                owner.End(card, CardStatus.Failed);
+                if (!Card!.HasEnded) Card.CurrentFile = $"Error: {message}";
+                owner.End(Card, CardStatus.Failed);
             }
         }
     }
