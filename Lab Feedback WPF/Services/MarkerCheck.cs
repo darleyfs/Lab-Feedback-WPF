@@ -56,13 +56,12 @@ namespace Lab_Feedback_WPF.Services
         private static List<Violation> Find(string code, Regex pattern, MarkerSet set)
         {
             var found = new List<Violation>();
-            var original = code.Split('\n');
-            var searchable = ViolationsMatcher.StripComments(code).Split('\n');
+            var searchable = ViolationCheck.StripComments(code).Split('\n');
             for (int i = 0; i < searchable.Length; i++)
             {
                 var match = pattern.Match(searchable[i]);
                 if (match.Success)
-                    found.Add(new Violation(i + 1, match.Value, $"section code for {set.Assignments[match.Groups[1].Value]}", original[i].Trim()));
+                    found.Add(new Violation(i + 1, match.Value, $"section code for {set.Assignments[match.Groups[1].Value]}"));
             }
             return found;
         }

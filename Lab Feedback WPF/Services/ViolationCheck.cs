@@ -2,6 +2,7 @@ using Lab_Feedback_WPF.Models;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Lab_Feedback_WPF.Services
 {
@@ -81,13 +82,58 @@ namespace Lab_Feedback_WPF.Services
             ["iterator"] = "iterators"
         };
 
-        private static readonly ViolationsMatcher Matcher = new(Terms.Keys.ToList());
+        private const string Word = @"[\p{L}\p{Nd}_]";
+        private const int ContextLength = 50;
+
+        // A word needs word boundaries, name() is any call to it, and a symbol must not be part of a longer
+        // operator, like && or &=.
+        private static string Pattern(string term) =>
+            term.EndsWith("()") ? $@"(?<!{Word}){Regex.Escape(term[..^2])}(?=\()"
+            : term.Any(char.IsLetterOrDigit) ? $@"(?<!{Word}){Regex.Escape(term)}(?!{Word})"
+            : $@"(?<!{Regex.Escape(term[..1])}){Regex.Escape(term)}(?!{Regex.Escape(term[^1..])}|=)";
+
+        private static readonly Regex Banned = new(string.Join("|", Terms.Keys.Select(Pattern)));
 
         /// <param name="files">Each student file's path and its code.</param>
         public static ViolationReport Check(IEnumerable<KeyValuePair<string, string>> files) =>
-            new(files.ToDictionary(
-                f => f.Key,
-                f => (IReadOnlyList<Violation>)Matcher.GetViolations(f.Value)));
+            new(files.ToDictionary(f => f.Key, f => (IReadOnlyList<Violation>)Find(f.Value)));
+
+        private static List<Violation> Find(string text)
+        {
+            // Comments and literals are blanked so a term inside them isn't flagged. An escape like \0
+            // can only be written inside a literal, so it is looked for with the literals kept.
+            var code = StripCommentsAndLiterals(text);
+            var withLiterals = StripComments(text);
+            var matches = Banned.Matches(code).Where(m => m.Value != @"\0")
+                .Concat(Banned.Matches(withLiterals).Where(m => m.Value == @"\0"))
+                .OrderBy(m => m.Index);
+
+            return matches.Select(m =>
+            {
+                var start = Math.Max(0, m.Index - ContextLength);
+                var end = Math.Min(text.Length, m.Index + m.Length + ContextLength);
+                var context = $"{(start > 0 ? "..." : "")}{text[start..m.Index]}[{m.Value}]{text[(m.Index + m.Length)..end]}{(end < text.Length ? "..." : "")}";
+                return new Violation(text.AsSpan(0, m.Index).Count('\n') + 1, m.Value, context);
+            }).ToList();
+        }
+
+        // Everything that can hide a comment or be hidden by one. Alternatives are tried in order at each position.
+        private static readonly Regex CommentOrLiteral = new("""
+            (?<comment> //[^\n]* | /\*[\s\S]*?(?:\*/|\z) )
+            | (?<!\w)(?:u8|[uUL])?R"(?<delimiter>[^()\\\s]{0,16})\([\s\S]*?\)\k<delimiter>"
+            | "(?:\\\r?\n|\\.|[^"\\\n])*"?    # a string or character ends with its line, so an unclosed one can't hide the next
+            | '(?:\\\r?\n|\\.|[^'\\\n])*'?
+            | \b\d(?:'?[\w.])*                # a number, so the ' in 1'000 doesn't open a character
+            """, RegexOptions.IgnorePatternWhitespace);
+
+        // Replaces C++ comment content with spaces so positions are preserved.
+        internal static string StripComments(string text) =>
+            CommentOrLiteral.Replace(text, m => m.Groups["comment"].Success ? Blank(m.Value) : m.Value);
+
+        private static string StripCommentsAndLiterals(string text) =>
+            CommentOrLiteral.Replace(text, m => char.IsDigit(m.Value[0]) ? m.Value : Blank(m.Value));
+
+        private static string Blank(string text) => Regex.Replace(text, @"[^\n]", " ");
 
         /// <summary>The remarks' HTML name for a matched term.</summary>
         public static string Describe(string matchedText) =>
