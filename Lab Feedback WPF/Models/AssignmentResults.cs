@@ -9,7 +9,9 @@ namespace Lab_Feedback_WPF.Models
 
         // Percent of a rubric row's weight awarded per level, in TestResult.LevelNames order.
         [JsonPropertyName("levelPercents")]
-        public List<float> LevelPercents { get; set; } = new() { 100f, 89f, 79f, 69f, 59f, 0f };
+        public List<float> LevelPercents { get; set; } = new(DefaultLevelPercents);
+
+        public static readonly IReadOnlyList<float> DefaultLevelPercents = new[] { 100f, 89f, 79f, 69f, 59f, 0f };
 
         [JsonPropertyName("results")]
         public List<TestResult> Results { get; set; } = new();

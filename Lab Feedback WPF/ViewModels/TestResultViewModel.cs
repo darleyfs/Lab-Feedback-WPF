@@ -5,7 +5,6 @@ namespace Lab_Feedback_WPF.ViewModels
 {
     public class TestResultViewModel : ViewModelBase
     {
-        private float _gradedPoints;
         private string _comments;
 
         public TestResult Model { get; }
@@ -18,21 +17,14 @@ namespace Lab_Feedback_WPF.ViewModels
 
         public float GradedPoints
         {
-            get => _gradedPoints;
+            get => Model.GradedPoints;
             set
             {
-                var clamped = Math.Clamp(value, 0f, PointsTotal);
-                if (SetField(ref _gradedPoints, clamped))
-                {
-                    Model.GradedPoints = clamped;
-                    OnPropertyChanged(nameof(IndicatorColor));
-                    OnPropertyChanged(nameof(PointsText));
-                    ScoreChanged?.Invoke(this, EventArgs.Empty);
-                }
+                if (_sheet.SetPoints(Model, value)) NotifyScoreChanged();
             }
         }
 
-        public string PointsText => _gradedPoints.ToString("F2");
+        public string PointsText => Model.GradedPoints.ToString("F2");
 
         public string Comments
         {
@@ -46,7 +38,7 @@ namespace Lab_Feedback_WPF.ViewModels
 
         public bool HasComments => !string.IsNullOrEmpty(_comments);
 
-        public SolidColorBrush IndicatorColor => ScoreBrushes.For(FeedbackSheet.Band(_gradedPoints, PointsTotal));
+        public SolidColorBrush IndicatorColor => ScoreBrushes.For(FeedbackSheet.Band(Model.GradedPoints, PointsTotal));
 
         public event EventHandler? ScoreChanged;
 
@@ -57,22 +49,29 @@ namespace Lab_Feedback_WPF.ViewModels
         public bool ShowDescription => !HasRequirements;
         public string LevelText => HasRequirements ? TestResult.LevelNames[Model.LevelIndex()] : string.Empty;
 
-        private readonly IReadOnlyList<float> _levelPercents;
+        private readonly FeedbackSheet _sheet;
 
-        public TestResultViewModel(TestResult model, IReadOnlyList<float> levelPercents)
+        public TestResultViewModel(TestResult model, FeedbackSheet sheet)
         {
             Model = model;
-            _levelPercents = levelPercents;
-            _gradedPoints = model.GradedPoints;
+            _sheet = sheet;
             _comments = model.Comments;
 
-            Requirements = model.Requirements.Select(r => new RequirementViewModel(r)).ToList();
+            Requirements = model.Requirements.Select(r => new RequirementViewModel(r, met => _sheet.SetMet(Model, r, met))).ToList();
             foreach (var requirement in Requirements)
                 requirement.MetChanged += (_, _) =>
                 {
-                    GradedPoints = Model.PointsForLevel(_levelPercents);
+                    NotifyScoreChanged();
                     OnPropertyChanged(nameof(LevelText));
                 };
+        }
+
+        private void NotifyScoreChanged()
+        {
+            OnPropertyChanged(nameof(GradedPoints));
+            OnPropertyChanged(nameof(IndicatorColor));
+            OnPropertyChanged(nameof(PointsText));
+            ScoreChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }

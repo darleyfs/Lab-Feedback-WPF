@@ -68,13 +68,105 @@ public class RubricRowTests
     public void TickingRequirement_RecalculatesPointsAndLevel()
     {
         var results = Load(PracticalJson);
-        var vm = new TestResultViewModel(results.Results[0], results.LevelPercents);
+        var sheet = new FeedbackSheet();
+        sheet.Load(results);
+        var vm = new TestResultViewModel(results.Results[0], sheet);
 
         vm.Requirements[3].IsMet = true;
 
         Assert.AreEqual(20f, vm.GradedPoints, 0.001f);
         Assert.AreEqual("Exemplary", vm.LevelText);
         Assert.IsFalse(vm.IsPointsEditable);
+    }
+
+    [TestMethod]
+    public void TickingRequirement_UpdatesTotalRemarksAndFeedbackScore()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        Assert.AreEqual("17.80", grading.TotalScore);
+        StringAssert.Contains(grading.Remarks, "Great job");
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        Assert.AreEqual("20.00", grading.TotalScore);
+        StringAssert.Contains(grading.Remarks, "Excellent job");
+        var html = grading.GenerateFeedbackHtml();
+        StringAssert.Contains(html, "20.0/20.0");
+        StringAssert.Contains(html, "<span class=\"grade\">20.0</span>/20");
+    }
+
+    [TestMethod]
+    public void SetMet_WithoutSixLevelPercents_UsesTheDefaults()
+    {
+        foreach (var json in new[]
+        {
+            PracticalJson.Replace("[100.000000, 89.000000, 79.000000, 69.000000, 59.000000, 0.000000]", "[100, 50]"),
+            PracticalJson.Replace("[100.000000, 89.000000, 79.000000, 69.000000, 59.000000, 0.000000]", "null"),
+        })
+        {
+            var results = Load(json);
+            var sheet = new FeedbackSheet();
+            sheet.Load(results);
+            var row = results.Results[0];
+
+            sheet.SetMet(row, row.Requirements[3], true);
+
+            Assert.IsTrue(row.Requirements[3].Met);
+            Assert.AreEqual(20f, row.GradedPoints, 0.001f);
+            Assert.AreEqual(20f, sheet.FinalGrade, 0.001f);
+        }
+    }
+
+    [TestMethod]
+    public void SetPoints_ClampsToTheRow_AndSaysWhetherItChanged()
+    {
+        var results = Load(PracticalJson);
+        var sheet = new FeedbackSheet();
+        sheet.Load(results);
+        var row = results.Results[0];
+
+        Assert.IsTrue(sheet.SetPoints(row, 99f));
+        Assert.AreEqual(20f, row.GradedPoints);
+        Assert.IsFalse(sheet.SetPoints(row, 25f), "clamps to the value it already has");
+        Assert.IsTrue(sheet.SetPoints(row, -4f));
+        Assert.AreEqual(0f, row.GradedPoints);
+    }
+
+    [TestMethod]
+    public void UntickingRequirement_LowersThePoints()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson));
+
+        grading.TestResults[0].Requirements[0].IsMet = false;
+
+        Assert.AreEqual("15.80", grading.TotalScore); // 2 of 5 met -> Developing, 79% of 20
+        Assert.AreEqual("Developing", grading.TestResults[0].LevelText);
+    }
+
+    [TestMethod]
+    public void ClearedRemarks_RefillWhenTheScoreChanges()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        grading.Remarks = "";
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        StringAssert.Contains(grading.Remarks, "Excellent job");
+    }
+
+    [TestMethod]
+    public void EditedRemarks_AreKeptWhenTheScoreChanges()
+    {
+        var grading = new GradingViewModel();
+        grading.LoadResults(Load(PracticalJson), new Student("Ada", "Lovelace", "1", null));
+        grading.Remarks = "My own words";
+
+        grading.TestResults[0].Requirements[3].IsMet = true;
+
+        Assert.AreEqual("My own words", grading.Remarks);
     }
 
     [TestMethod]

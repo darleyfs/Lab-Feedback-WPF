@@ -93,6 +93,26 @@ namespace Lab_Feedback_WPF.Models
 
         public void Clear() => Load(null);
 
+        // ─── Row scoring ──────────────────────────────────────────────────────
+
+        /// <summary>Ticks or unticks a requirement and rescores its row.</summary>
+        public void SetMet(TestResult row, Requirement requirement, bool met)
+        {
+            requirement.Met = met;
+            // A foreign results.json may carry fewer than six percents, or null.
+            IReadOnlyList<float> percents = _results?.LevelPercents is { Count: 6 } own ? own : LabResults.DefaultLevelPercents;
+            SetPoints(row, row.PointsForLevel(percents));
+        }
+
+        /// <summary>Sets a row's points, kept within 0 and its weight. False when they were already that.</summary>
+        public bool SetPoints(TestResult row, float points)
+        {
+            var clamped = Math.Clamp(points, 0f, row.PointsTotal);
+            if (clamped.Equals(row.GradedPoints)) return false;
+            row.GradedPoints = clamped;
+            return true;
+        }
+
         // ─── Grade ────────────────────────────────────────────────────────────
 
         public bool IsAutoZero => Deductions.Any(d => d.IsApplied && d.IsAutoZero);

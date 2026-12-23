@@ -132,7 +132,7 @@ namespace Lab_Feedback_WPF.ViewModels
 
             foreach (var test in results.Results)
             {
-                var vm = new TestResultViewModel(test, results.LevelPercents);
+                var vm = new TestResultViewModel(test, _sheet);
                 vm.ScoreChanged += (_, _) => UpdateTotalScore();
                 TestResults.Add(vm);
             }
