@@ -210,6 +210,19 @@ public class MainWindowViewModelTests
     }
 
     [TestMethod]
+    public void AnAttemptThatCannotBeMoved_ToastsWhy_AndStillListsItsAssignments()
+    {
+        var prepared = new PreparedStudent(new List<Assignment> { new("Lab 1", "A") }, false, "Submission.cpp is in use.");
+        var vm = new MainWindowViewModel(new Extractions((_, _) => Task.FromResult(prepared)));
+        vm.Toast += _toasts.Add;
+
+        vm.SelectedStudent = _ada;
+
+        CollectionAssert.AreEqual(new[] { "Lovelace, Ada's latest attempt couldn't be moved into the student folder. Submission.cpp is in use. Select them again to retry." }, _toasts);
+        Assert.AreEqual("Lab 1", vm.Assignments.Single().Name);
+    }
+
+    [TestMethod]
     public void SelectingTheStudentAgainAfterACancel_FinishesThem_WithoutAToast()
     {
         _vm.SelectedStudent = _jane;
