@@ -49,6 +49,7 @@ namespace Lab_Feedback_WPF.ViewModels
             _markerColor = _violationColor;
             _markerSet = markerSet;
             _markerSetError = markerSetError;
+            GradingVM.Toast += message => Toast?.Invoke(message);
 
             OpenFolderCommand = new RelayCommand(OpenFolder);
             RefreshCommand = new RelayCommand(Refresh, () => _lastOpenedPath != null);
@@ -80,8 +81,17 @@ namespace Lab_Feedback_WPF.ViewModels
             get => _selectedAssignment;
             set
             {
-                if (SetField(ref _selectedAssignment, value))
+                if (!SetField(ref _selectedAssignment, value)) return;
+                try
+                {
                     LoadAssignment(value);
+                }
+                // WPF hides an error thrown by a bound setter, so App's handler never sees it.
+                catch (Exception e)
+                {
+                    ClearFileTabs();
+                    Toast?.Invoke($"{_selectedStudent?.FullName} · {value?.Name} couldn't be opened. {e.Message}");
+                }
             }
         }
 
@@ -331,7 +341,8 @@ namespace Lab_Feedback_WPF.ViewModels
         private void CopyStudentInfo()
         {
             if (_selectedStudent == null) return;
-            Clipboard.SetText($"{_selectedStudent.FirstName} {_selectedStudent.LastName}\t{_selectedStudent.IdNumber}");
+            if (!ClipboardText.TryCopy($"{_selectedStudent.FirstName} {_selectedStudent.LastName}\t{_selectedStudent.IdNumber}"))
+                Toast?.Invoke(ClipboardText.BusyMessage);
         }
 
         private void OpenAssignmentInExplorer()

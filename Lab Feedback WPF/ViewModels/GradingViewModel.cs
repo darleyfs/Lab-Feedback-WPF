@@ -1,6 +1,6 @@
 using Lab_Feedback_WPF.Models;
+using Lab_Feedback_WPF.Services;
 using System.Collections.ObjectModel;
-using System.Windows;
 using System.Windows.Media;
 
 namespace Lab_Feedback_WPF.ViewModels
@@ -88,6 +88,7 @@ namespace Lab_Feedback_WPF.ViewModels
         public System.Windows.Input.ICommand CopyFeedbackCommand { get; }
 
         public event EventHandler? FeedbackCopied;
+        public event Action<string>? Toast;
 
         public GradingViewModel()
         {
@@ -216,8 +217,10 @@ namespace Lab_Feedback_WPF.ViewModels
 
         private void CopyFeedback()
         {
-            Clipboard.SetText(GenerateFeedbackHtml());
-            FeedbackCopied?.Invoke(this, EventArgs.Empty);
+            if (ClipboardText.TryCopy(GenerateFeedbackHtml()))
+                FeedbackCopied?.Invoke(this, EventArgs.Empty);
+            else
+                Toast?.Invoke(ClipboardText.BusyMessage);
         }
     }
 }
