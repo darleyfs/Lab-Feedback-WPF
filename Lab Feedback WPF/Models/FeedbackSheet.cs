@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 
 namespace Lab_Feedback_WPF.Models
@@ -213,20 +214,22 @@ namespace Lab_Feedback_WPF.Models
             sb.AppendLine("<div class=\"feedback\">");
             foreach (var test in Rows)
             {
-                var testId = test.Name.ToLower().Replace(" ", "_");
+                // Autograder text is plain text, such as "vector<int>". Remarks and comments are the grader's own HTML.
+                var name = WebUtility.HtmlEncode(test.Name);
+                var testId = name.ToLower().Replace(" ", "_");
                 var passed = Band(test.GradedPoints, test.PointsTotal) is ScoreBand.Full or ScoreBand.Unscored;
                 var scoreColor = ScoreColor(test.GradedPoints, test.PointsTotal);
                 var description = string.IsNullOrWhiteSpace(test.Description)
-                    ? test.Name : test.Description;
+                    ? name : WebUtility.HtmlEncode(test.Description);
 
                 sb.AppendLine($"<div class=\"{testId}-output\">");
-                sb.AppendLine($"    <strong class=\"output-header\">{test.Name}: " +
+                sb.AppendLine($"    <strong class=\"output-header\">{name}: " +
                               $"<span style=\"color: {scoreColor};\">" +
                               $"{test.GradedPoints:F1}/{test.PointsTotal:F1}</span></strong>");
                 sb.AppendLine("    <ul class=\"output-list\">");
                 if (test.HasRequirements)
                     foreach (var requirement in test.Requirements)
-                        AppendListItem(sb, $"{testId}-{requirement.Id}", requirement.Label, requirement.Met);
+                        AppendListItem(sb, $"{testId}-{requirement.Id}", WebUtility.HtmlEncode(requirement.Label), requirement.Met);
                 else
                     AppendListItem(sb, $"{testId}-result", description, passed);
                 sb.AppendLine("    </ul>");
