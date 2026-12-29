@@ -18,7 +18,7 @@ namespace Lab_Feedback_WPF.ViewModels
             _ => Grey
         };
 
-        private static SolidColorBrush Frozen(byte r, byte g, byte b)
+        internal static SolidColorBrush Frozen(byte r, byte g, byte b)
         {
             var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
             brush.Freeze();

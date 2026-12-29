@@ -9,9 +9,8 @@ namespace Lab_Feedback_WPF.Services
     /// Renders background highlights for lines in a text editor that correspond to code violations.
     /// </summary>
     /// <remarks>Use this class to visually indicate lines with violations, such as linting or style errors,
-    /// within a text editor control. The highlighted lines are updated by calling SetViolationLines, and highlights can
-    /// be cleared with Clear. This renderer is intended for integration with editors that support background rendering
-    /// layers.</remarks>
+    /// within a text editor control. The highlighted lines are updated by calling SetViolationLines. This renderer is
+    /// intended for integration with editors that support background rendering layers.</remarks>
     public class ViolationHighlighter : IBackgroundRenderer
     {
         private readonly TextEditor _editor;
@@ -28,12 +27,6 @@ namespace Lab_Feedback_WPF.Services
         {
             _violationLines.Clear();
             _violationLines.AddRange(lines);
-            _editor.TextArea.TextView.InvalidateLayer(Layer);
-        }
-
-        public void Clear()
-        {
-            _violationLines.Clear();
             _editor.TextArea.TextView.InvalidateLayer(Layer);
         }
 
