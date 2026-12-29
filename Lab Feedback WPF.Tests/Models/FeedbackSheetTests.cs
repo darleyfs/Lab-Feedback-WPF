@@ -274,6 +274,28 @@ public class FeedbackSheetTests
     }
 
     [TestMethod]
+    public void ToHtml_EscapesAutograderText_AndKeepsTheGradersHtml()
+    {
+        var sheet = new FeedbackSheet();
+        sheet.Load(new LabResults
+        {
+            Results =
+            {
+                new TestResult { Name = "Fill & Print", PointsTotal = 10, Requirements = { new Requirement { Id = "include", Label = "Includes <iostream>" } } },
+                new TestResult { Name = "Sort", Description = "Takes vector<int>", PointsTotal = 10, Comments = "<em>Nice</em>" }
+            }
+        });
+
+        var html = sheet.ToHtml("Ada", "<p>Hi</p>");
+
+        StringAssert.Contains(html, "Fill &amp; Print:");
+        StringAssert.Contains(html, "Includes &lt;iostream&gt;");
+        StringAssert.Contains(html, "Takes vector&lt;int&gt;");
+        StringAssert.Contains(html, "<p>Hi</p>");
+        StringAssert.Contains(html, "<em>Nice</em>");
+    }
+
+    [TestMethod]
     public void ToHtml_NothingLoaded_IsEmpty()
     {
         Assert.AreEqual(string.Empty, new FeedbackSheet().ToHtml("Ada", "<p>Hi</p>"));
