@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Lab_Feedback_WPF.Models;
 using Lab_Feedback_WPF.Services;
 using Lab_Feedback_WPF.ViewModels;
@@ -114,6 +116,32 @@ public class MainWindowViewModelTests
         Assert.AreEqual("auto x = 1;", _vm.SelectedFileContent);
         Assert.AreEqual("Missing", _vm.StatusBuilds, "the status bar belongs to this submission");
         StringAssert.Contains(_toasts.Single(), "Other.h could not be read");
+    }
+
+    [TestMethod]
+    public void OpeningAnAssignmentWithAFolderThatCannotBeRead_StaysEmpty_AndToastsWhy()
+    {
+        _vm.SelectedStudent = _ada;
+        var assignment = Lab2(("Submission.cpp", "auto x = 1;"));
+        var denied = Directory.CreateDirectory(Path.Combine(_folder!, "x64"));
+        var security = denied.GetAccessControl();
+        var deny = new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+            FileSystemRights.ListDirectory, AccessControlType.Deny);
+        security.AddAccessRule(deny);
+        denied.SetAccessControl(security);
+        try
+        {
+            _vm.SelectedAssignment = assignment;
+        }
+        finally
+        {
+            security.RemoveAccessRule(deny);
+            denied.SetAccessControl(security);
+        }
+
+        Assert.IsTrue(_vm.IsEmptyState);
+        StringAssert.StartsWith(_toasts.Single(), "Lovelace, Ada · Lab 2 couldn't be opened.");
+        StringAssert.Contains(_toasts.Single(), denied.FullName);
     }
 
     [TestMethod]

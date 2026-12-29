@@ -4,7 +4,6 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
-using System.Windows;
 using System.Windows.Input;
 
 namespace Lab_Feedback_WPF.ViewModels
@@ -101,22 +100,9 @@ namespace Lab_Feedback_WPF.ViewModels
 
             var text = string.Join("\n", records.Select(r => r.ToRescheduleRow(Instructor)));
 
-            // Retries cover the clipboard being briefly locked by another app.
-            for (var attempt = 0; attempt < 10; attempt++)
-            {
-                try
-                {
-                    Clipboard.SetDataObject(text, true);
-                    CopyStatus = records.Count == 1 ? "Copied 1 row" : $"Copied {records.Count} rows";
-                    return;
-                }
-                catch (System.Runtime.InteropServices.ExternalException)
-                {
-                    Thread.Sleep(50);
-                }
-            }
-
-            CopyStatus = "Clipboard busy — try again";
+            CopyStatus = !ClipboardText.TryCopy(text) ? "Clipboard busy — try again"
+                : records.Count == 1 ? "Copied 1 row"
+                : $"Copied {records.Count} rows";
         }
     }
 }
