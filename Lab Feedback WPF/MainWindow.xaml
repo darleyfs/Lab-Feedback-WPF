@@ -34,7 +34,7 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Style.Triggers>
                 <Trigger Property="Text" Value="Missing">
-                    <Setter Property="Foreground" Value="#F44747"/>
+                    <Setter Property="Foreground" Value="#FF7B72"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -116,7 +116,7 @@
         </Style>
 
         <!-- File tab button style -->
-        <Style x:Key="FileTabButtonStyle" TargetType="Button">
+        <Style x:Key="FileTabButtonStyle" TargetType="RadioButton">
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="BorderThickness" Value="0,2,0,0"/>
@@ -127,7 +127,7 @@
             <Setter Property="Background" Value="#1E1E1E"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
+                    <ControlTemplate TargetType="RadioButton">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
@@ -147,12 +147,14 @@
 
         <!-- File tab DataTemplate -->
         <DataTemplate DataType="{x:Type vm:FileTabViewModel}">
-            <Button Content="{Binding FileName}"
+            <RadioButton Content="{Binding FileName}"
+                    GroupName="FileTabs"
+                    IsChecked="{Binding IsSelected, Mode=OneWay}"
                     Command="{Binding DataContext.SelectTabCommand,
                                       RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                     CommandParameter="{Binding}">
-                <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource FileTabButtonStyle}">
+                <RadioButton.Style>
+                    <Style TargetType="RadioButton" BasedOn="{StaticResource FileTabButtonStyle}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter Property="Background" Value="#272822"/>
@@ -161,8 +163,8 @@
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Button.Style>
-            </Button>
+                </RadioButton.Style>
+            </RadioButton>
         </DataTemplate>
 
     </ui:FluentWindow.Resources>
@@ -226,7 +228,8 @@
                         <Button DockPanel.Dock="Right"
                                 Command="{Binding RefreshCommand}"
                                 ToolTip="Refresh (reload folders and grade sheets)"
-                                Width="22" Height="22"
+                                AutomationProperties.Name="Refresh (reload folders and grade sheets)"
+                                Width="24" Height="24"
                                 Padding="0"
                                 Background="Transparent"
                                 BorderThickness="0"
@@ -289,7 +292,7 @@
                     </ListBox>
                 </DockPanel>
 
-                <GridSplitter Height="1" Grid.Row="1" HorizontalAlignment="Stretch" Background="#3F3F46"/>
+                <GridSplitter Height="1" Grid.Row="1" HorizontalAlignment="Stretch" Background="#6E6E78"/>
 
                 <DockPanel Grid.Row="2">
                     <TextBlock DockPanel.Dock="Top" Text="ASSIGNMENTS" Foreground="#999999"
@@ -316,29 +319,31 @@
                 </DockPanel>
             </Grid>
 
-            <GridSplitter Grid.Column="1" Width="1" HorizontalAlignment="Stretch" Background="#3F3F46"/>
+            <GridSplitter Grid.Column="1" Width="1" HorizontalAlignment="Stretch" Background="#6E6E78"/>
 
             <!-- Center: Code View -->
             <DockPanel Grid.Column="2">
 
                 <!-- Tab bar -->
                 <DockPanel DockPanel.Dock="Top" Background="#1E1E1E">
-                    <Button x:Name="buttonOpenGrading"
-                            DockPanel.Dock="Right"
-                            Width="28" Height="28"
-                            Padding="0"
-                            ToolTip="Open Grading Panel"
-                            Command="{Binding ToggleSidePanelCommand}"
-                            Background="#1E1E1E"
-                            BorderThickness="0"
-                            VerticalAlignment="Center">
+                    <ToggleButton x:Name="buttonOpenGrading"
+                                  DockPanel.Dock="Right"
+                                  Width="28" Height="28"
+                                  Padding="0"
+                                  ToolTip="Open Grading Panel"
+                                  AutomationProperties.Name="Open Grading Panel"
+                                  Command="{Binding ToggleSidePanelCommand}"
+                                  IsChecked="{Binding IsSidePanelOpen, Mode=OneWay}"
+                                  Background="#1E1E1E"
+                                  BorderThickness="0"
+                                  VerticalAlignment="Center">
                         <TextBlock Text="&#xE762;"
                                    FontFamily="Segoe MDL2 Assets"
                                    FontSize="14"
                                    Foreground="#999999"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"/>
-                    </Button>
+                    </ToggleButton>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Disabled">
                         <ItemsControl ItemsSource="{Binding FileTabs}">
@@ -360,7 +365,17 @@
                         IsReadOnly="True"
                         ShowLineNumbers="True"
                         Background="#272822"
-                        Foreground="#F8F8F2"/>
+                        Foreground="#F8F8F2">
+                        <avalon:TextEditor.Style>
+                            <Style TargetType="avalon:TextEditor">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsGradeOverviewVisible}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </avalon:TextEditor.Style>
+                    </avalon:TextEditor>
 
                     <!-- Empty state overlay -->
                     <Border x:Name="emptyStateOverlay"
@@ -376,29 +391,28 @@
                             </Style>
                         </Border.Style>
                         <StackPanel HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Opacity="0.4">
+                                    VerticalAlignment="Center">
                             <TextBlock Text="&#xE8A5;"
                                        FontFamily="Segoe MDL2 Assets"
                                        FontSize="48"
                                        HorizontalAlignment="Center"
-                                       Foreground="#F8F8F2"
+                                       Foreground="#A0A0A0"
                                        Margin="0,0,0,16"/>
                             <TextBlock Text="No file selected"
                                        FontSize="18"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center"
-                                       Foreground="#F8F8F2"
+                                       Foreground="#A0A0A0"
                                        Margin="0,0,0,8"/>
                             <TextBlock Text="1. Select a student from the list"
                                        FontSize="13"
                                        HorizontalAlignment="Center"
-                                       Foreground="#F8F8F2"
+                                       Foreground="#A0A0A0"
                                        Margin="0,0,0,4"/>
                             <TextBlock Text="2. Select an assignment to view its code"
                                        FontSize="13"
                                        HorizontalAlignment="Center"
-                                       Foreground="#F8F8F2"/>
+                                       Foreground="#A0A0A0"/>
                         </StackPanel>
                     </Border>
 
@@ -424,7 +438,7 @@
                           Width="5"
                           HorizontalAlignment="Stretch"
                           VerticalAlignment="Stretch"
-                          Background="#3F3F46"
+                          Background="#6E6E78"
                           Visibility="Collapsed"/>
 
             <!-- Side Panel -->
@@ -464,6 +478,10 @@
 
                 <TextBlock Text="Violations: " Style="{StaticResource StatusLabelStyle}"/>
                 <TextBlock x:Name="statusViolations"
+                           Focusable="True"
+                           KeyboardNavigation.IsTabStop="True"
+                           AutomationProperties.Name="Violations"
+                           AutomationProperties.HelpText="{Binding ViolationTooltip}"
                            Text="{Binding ViolationCount}"
                            Foreground="{Binding ViolationColor}"
                            FontSize="11"
@@ -483,7 +501,11 @@
                 <Separator Style="{StaticResource StatusSeparatorStyle}"/>
 
                 <TextBlock Text="Markers: " Style="{StaticResource StatusLabelStyle}"/>
-                <TextBlock Text="{Binding MarkerStatus}"
+                <TextBlock Focusable="True"
+                           KeyboardNavigation.IsTabStop="True"
+                           AutomationProperties.Name="Markers"
+                           AutomationProperties.HelpText="{Binding MarkerTooltip}"
+                           Text="{Binding MarkerStatus}"
                            Foreground="{Binding MarkerColor}"
                            FontSize="11"
                            VerticalAlignment="Center"

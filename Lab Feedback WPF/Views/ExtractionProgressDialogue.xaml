@@ -48,9 +48,9 @@
                                     <Button DockPanel.Dock="Right"
                                             Content="✕"
                                             ToolTip="Cancel"
-                                            AutomationProperties.Name="Cancel"
-                                            Width="20"
-                                            Height="20"
+                                            AutomationProperties.Name="{Binding Title, StringFormat=Cancel {0}}"
+                                            Width="24"
+                                            Height="24"
                                             Padding="0"
                                             FontSize="10"
                                             Click="CancelButton_Click">
@@ -75,7 +75,8 @@
                                            FontSize="10"
                                            Foreground="#969696"
                                            Margin="0,0,0,2"/>
-                                <ProgressBar Maximum="100"
+                                <ProgressBar AutomationProperties.Name="{Binding Title}"
+                                             Maximum="100"
                                              Value="{Binding Percent, Mode=OneWay}"
                                              Height="4"
                                              Margin="0,0,0,4"/>
