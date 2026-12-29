@@ -11,6 +11,8 @@ namespace Lab_Feedback_WPF.ViewModels
 {
     public class MainWindowViewModel : ViewModelBase
     {
+        private static readonly Brush NothingFound = ScoreBrushes.Frozen(0xCC, 0xCC, 0xCC);
+
         private Student? _selectedStudent;
         private Assignment? _selectedAssignment;
         private FileTabViewModel? _selectedTab;
@@ -23,11 +25,11 @@ namespace Lab_Feedback_WPF.ViewModels
         private string _statusOutputLog = "N/A";
         private int _violationCount;
         private string _violationTooltip = string.Empty;
-        private Brush _violationColor;
+        private Brush _violationColor = NothingFound;
         private IEnumerable<int> _violationLines = Enumerable.Empty<int>();
         private string _markerStatus = "Off";
         private string _markerTooltip = string.Empty;
-        private Brush _markerColor;
+        private Brush _markerColor = NothingFound;
         private readonly MarkerSet? _markerSet;
         private readonly string? _markerSetError;
 
@@ -45,8 +47,6 @@ namespace Lab_Feedback_WPF.ViewModels
         public MainWindowViewModel(Extractions extractions, MarkerSet? markerSet = null, string? markerSetError = null)
         {
             _extractions = extractions;
-            _violationColor = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"));
-            _markerColor = _violationColor;
             _markerSet = markerSet;
             _markerSetError = markerSetError;
 
@@ -306,14 +306,14 @@ namespace Lab_Feedback_WPF.ViewModels
             MarkerStatus = _markerSet == null ? (_markerSetError != null ? "Error" : "Off") : _markers.Total.ToString();
             MarkerTooltip = _markerSetError
                 ?? (_markerSet == null ? $"Set {MarkerSet.PathVariable} to the staff repo's markers.json to check for markers." : _markers.Summary);
-            MarkerColor = _markers.Total > 0 || _markerSetError != null ? Brushes.Orange : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"));
+            MarkerColor = _markers.Total > 0 || _markerSetError != null ? Brushes.Orange : NothingFound;
             ViolationCount = _violations.Total;
             ViolationTooltip = _violations.Summary;
             ViolationColor = _violations.Total switch
             {
                 > 3 => Brushes.Red,
                 > 0 => Brushes.Orange,
-                _ => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"))
+                _ => NothingFound
             };
         }
 

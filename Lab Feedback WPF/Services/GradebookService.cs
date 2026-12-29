@@ -3,10 +3,6 @@ using System.IO;
 
 namespace Lab_Feedback_WPF.Services
 {
-    /// <summary>
-    /// Loads reschedule-relevant grade data by parsing each section's gradebook CSV and the
-    /// class-wide reschedule CSV(s) (found at the root folder, shared across all sections).
-    /// </summary>
     /// <summary>Everything the grade overview shows for one root folder.</summary>
     /// <param name="Unreadable">CSVs that couldn't be read, relative to the root folder.</param>
     public record Gradebook(
@@ -18,6 +14,10 @@ namespace Lab_Feedback_WPF.Services
         public static Gradebook Empty { get; } = new(Array.Empty<GradeRecord>(), Array.Empty<SectionCheckStatus>(), false, Array.Empty<string>());
     }
 
+    /// <summary>
+    /// Loads reschedule-relevant grade data by parsing each section's gradebook CSV and the
+    /// class-wide reschedule CSV(s) (found at the root folder, shared across all sections).
+    /// </summary>
     public static class GradebookService
     {
         private static readonly string[] RescheduleIdColumns =
