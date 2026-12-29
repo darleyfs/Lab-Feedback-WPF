@@ -311,7 +311,7 @@ namespace Lab_Feedback_WPF.ViewModels
             ViolationTooltip = _violations.Summary;
             ViolationColor = _violations.Total switch
             {
-                > 3 => Brushes.Red,
+                > 3 => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7B72")),
                 > 0 => Brushes.Orange,
                 _ => new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CCCCCC"))
             };

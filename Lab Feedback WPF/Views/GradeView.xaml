@@ -12,31 +12,27 @@
         <!-- ── Requirement row (Practical rubric rows) ───────────────────── -->
         <DataTemplate DataType="{x:Type vm:RequirementViewModel}">
             <DockPanel Margin="0,0,0,4">
-                <CheckBox DockPanel.Dock="Left"
-                          IsChecked="{Binding IsMet}"
-                          VerticalAlignment="Top"
-                          Margin="0,0,8,0"/>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Label}"
-                               FontSize="12"
-                               TextWrapping="Wrap"
-                               Foreground="#B4B4B4"/>
-                    <TextBlock Text="{Binding Note}"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="#646464"
-                               Visibility="{Binding ShowNote, Converter={StaticResource BoolToVisibility}}"/>
-                </StackPanel>
+                <CheckBox IsChecked="{Binding IsMet}"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalAlignment="Top">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="#B4B4B4"/>
+                        <TextBlock Text="{Binding Note}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Foreground="#949494"
+                                   Visibility="{Binding ShowNote, Converter={StaticResource BoolToVisibility}}"/>
+                    </StackPanel>
+                </CheckBox>
             </DockPanel>
         </DataTemplate>
 
         <!-- ── Deduction row ─────────────────────────────────────────────── -->
         <DataTemplate DataType="{x:Type vm:DeductionViewModel}">
             <DockPanel Margin="0,0,16,6" IsEnabled="{Binding IsEnabled}">
-                <CheckBox DockPanel.Dock="Left"
-                          IsChecked="{Binding IsApplied}"
-                          VerticalAlignment="Center"
-                          Margin="0,0,8,0"/>
                 <TextBlock DockPanel.Dock="Right"
                            Text="{Binding PointsText}"
                            VerticalAlignment="Center"
@@ -45,21 +41,25 @@
                            Margin="8,0,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#646464"/>
+                            <Setter Property="Foreground" Value="#949494"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsApplied}" Value="True">
-                                    <Setter Property="Foreground" Value="#F9266E"/>
+                                    <Setter Property="Foreground" Value="#FF4D8A"/>
                                     <Setter Property="FontWeight" Value="Bold"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <TextBlock Text="{Binding Label}"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center"
-                           Foreground="#B4B4B4"/>
+                <CheckBox IsChecked="{Binding IsApplied}"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"
+                               Foreground="#B4B4B4"/>
+                </CheckBox>
             </DockPanel>
         </DataTemplate>
 
@@ -94,7 +94,7 @@
                                 <Setter Property="Foreground" Value="#B4B4B4"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasDescription}" Value="False">
-                                        <Setter Property="Foreground" Value="#505050"/>
+                                        <Setter Property="Foreground" Value="#8A8A8A"/>
                                         <Setter Property="FontStyle" Value="Italic"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -113,15 +113,27 @@
                                  Width="60"
                                  IsReadOnly="{Binding HasRequirements}"
                                  Text="{Binding GradedPoints, StringFormat=F2, UpdateSourceTrigger=LostFocus}"
+                                 AutomationProperties.Name="{Binding Name, StringFormat={}{0} points}"
                                  Background="#1E1E1E"
                                  Foreground="#F8F8F2"
                                  BorderBrush="#3F3F46"
                                  Padding="4,2"
                                  FontFamily="Consolas"
-                                 VerticalContentAlignment="Center"/>
+                                 VerticalContentAlignment="Center">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                    <Style.Triggers>
+                                        <Trigger Property="Validation.HasError" Value="True">
+                                            <Setter Property="ToolTip"
+                                                    Value="{Binding RelativeSource={RelativeSource Self}, Path=(Validation.Errors)/ErrorContent}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
                         <TextBlock DockPanel.Dock="Right"
                                    Text="{Binding PointsTotalText}"
-                                   Foreground="#646464"
+                                   Foreground="#949494"
                                    FontFamily="Consolas"
                                    VerticalAlignment="Center"/>
                         <TextBlock DockPanel.Dock="Right"
@@ -136,6 +148,7 @@
                                 Margin="0,0,8,0"
                                 VerticalAlignment="Center"/>
                         <Slider Value="{Binding GradedPoints, Mode=TwoWay}"
+                                AutomationProperties.Name="{Binding Name, StringFormat={}{0} points}"
                                 IsEnabled="{Binding IsPointsEditable}"
                                 Minimum="0"
                                 Maximum="{Binding PointsTotal}"
@@ -150,6 +163,7 @@
                               Margin="0,4,0,0"
                               IsExpanded="{Binding HasComments, Mode=OneTime}">
                         <TextBox Text="{Binding Comments, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="{Binding Name, StringFormat={}{0} comments}"
                                  AcceptsReturn="True"
                                  TextWrapping="Wrap"
                                  MinHeight="60"
@@ -194,7 +208,7 @@
                                FontWeight="Bold"
                                VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding TotalPossible}"
-                               Foreground="#666666"
+                               Foreground="#949494"
                                FontSize="13"
                                VerticalAlignment="Center"/>
                 </StackPanel>
@@ -212,7 +226,6 @@
 
                 <!-- Placeholder (no project selected) -->
                 <StackPanel HorizontalAlignment="Center"
-                            Opacity="0.4"
                             Margin="0,60,0,0">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
@@ -228,12 +241,12 @@
                                FontFamily="Segoe MDL2 Assets"
                                FontSize="40"
                                HorizontalAlignment="Center"
-                               Foreground="#F8F8F2"
+                               Foreground="#A0A0A0"
                                Margin="0,0,0,12"/>
                     <TextBlock Text="Select a student and assignment to begin grading."
                                FontSize="13"
                                HorizontalAlignment="Center"
-                               Foreground="#F8F8F2"
+                               Foreground="#A0A0A0"
                                FontStyle="Italic"/>
                 </StackPanel>
 
@@ -251,11 +264,13 @@
                     </StackPanel.Style>
 
                     <!-- Student name -->
-                    <TextBlock Text="Student Name"
-                               Foreground="#666666"
+                    <TextBlock x:Name="studentNameLabel"
+                               Text="Student Name"
+                               Foreground="#949494"
                                FontSize="11"
                                Margin="0,0,0,4"/>
                     <TextBox x:Name="studentNameBox"
+                             AutomationProperties.LabeledBy="{Binding ElementName=studentNameLabel}"
                              Text="{Binding StudentName}"
                              Background="#252526"
                              Foreground="#F8F8F2"
@@ -297,7 +312,7 @@
                 <TextBlock Text="Results file not found."
                            FontSize="12"
                            FontStyle="Italic"
-                           Foreground="#666666"
+                           Foreground="#949494"
                            HorizontalAlignment="Center"
                            Margin="0,8,0,0">
                     <TextBlock.Style>

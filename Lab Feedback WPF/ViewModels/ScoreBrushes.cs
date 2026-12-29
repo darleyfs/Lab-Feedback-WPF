@@ -7,8 +7,8 @@ namespace Lab_Feedback_WPF.ViewModels
     {
         private static readonly SolidColorBrush Green = Frozen(166, 226, 46);
         private static readonly SolidColorBrush Orange = Frozen(253, 151, 31);
-        private static readonly SolidColorBrush Pink = Frozen(249, 38, 114);
-        private static readonly SolidColorBrush Grey = Frozen(100, 100, 100);
+        private static readonly SolidColorBrush Pink = Frozen(255, 77, 138);
+        private static readonly SolidColorBrush Grey = Frozen(148, 148, 148);
 
         public static SolidColorBrush For(ScoreBand band) => band switch
         {

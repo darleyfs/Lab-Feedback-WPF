@@ -44,6 +44,7 @@ namespace Lab_Feedback_WPF.Views
                     if (_vm != null && _vm.Remarks != _remarksEditor.Text)
                         _vm.Remarks = _remarksEditor.Text;
                 };
+                System.Windows.Automation.AutomationProperties.SetName(_remarksEditor, "Initial remarks");
                 remarksExpander.Content = _remarksEditor;
             }
 
