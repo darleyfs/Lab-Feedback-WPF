@@ -345,6 +345,27 @@ public class SubmissionsTests
     }
 
     [TestMethod]
+    public async Task Prepare_StudentFolderHoldsALockedFile_ReportsWhy_AndTheNextRunFinishes()
+    {
+        Write("Lab 1/Submission.cpp", "old");
+        Zip($"{NewAttempt}/a.zip", ("Lab 1/Submission.cpp", "new"));
+
+        PreparedStudent blocked;
+        using (new FileStream(Path.Combine(_student, "Lab 1", "Submission.cpp"), FileMode.Open, FileAccess.Read, FileShare.None))
+            blocked = await Submissions.PrepareAsync(_student, null);
+
+        StringAssert.Contains(blocked.Problem, "Submission.cpp");
+        Assert.IsFalse(blocked.LatestAttemptLeftZipped);
+        Assert.AreEqual("new", File.ReadAllText(Path.Combine(blocked.Assignments.Single().Folder!, "Submission.cpp")));
+
+        var retried = await Submissions.PrepareAsync(_student, null);
+
+        Assert.IsNull(retried.Problem);
+        Assert.AreEqual("new", File.ReadAllText(Path.Combine(_student, "Lab 1", "Submission.cpp")));
+        Assert.IsFalse(AttemptFolderLeft());
+    }
+
+    [TestMethod]
     public async Task Prepare_NewestAttemptHoldsOnlyARar_KeepsItAndUnzipsTheOlderOne()
     {
         Zip($"{OldAttempt}/a.zip", ("Lab 1/Submission.cpp", "old"));
