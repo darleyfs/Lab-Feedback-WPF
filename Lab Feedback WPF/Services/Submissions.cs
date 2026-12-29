@@ -40,7 +40,7 @@ namespace Lab_Feedback_WPF.Services
     /// <summary>What <see cref="Submissions.PrepareAsync"/> left for one student.</summary>
     /// <param name="Assignments">The assignments found, ordered by name.</param>
     /// <param name="LatestAttemptLeftZipped">True when the newest attempt, or the student folder when there are no attempts, still holds a zip (cancelled, a bad zip, or a file that couldn't be written).</param>
-    /// <param name="Problem">What went wrong while unzipping, for the grader, or null.</param>
+    /// <param name="Problem">What went wrong while unzipping, or while moving the latest attempt into the student folder, for the grader, or null.</param>
     public record PreparedStudent(List<Assignment> Assignments, bool LatestAttemptLeftZipped, string? Problem = null);
 
     /// <summary>
@@ -83,8 +83,11 @@ namespace Lab_Feedback_WPF.Services
             // A zip left in the newest attempt means it was cancelled or had a bad zip: leave every
             // attempt alone so selecting the student again finishes it.
             var leftZipped = Directory.GetFiles(zipFolder, "*.zip").Length > 0;
-            if (latest != null && !leftZipped && MoveUpAndDeleteAttempts(studentFolder, latest))
-                latest = null;
+            if (latest != null && !leftZipped)
+            {
+                problem = MoveUpAndDeleteAttempts(studentFolder, latest);
+                if (problem == null) latest = null;
+            }
 
             return new PreparedStudent(FindAssignments(latest ?? studentFolder), leftZipped, problem);
         }
@@ -241,10 +244,10 @@ namespace Lab_Feedback_WPF.Services
 
         /// <summary>
         /// Deletes the attempts dated before <paramref name="latest"/>, moves its contents into the student
-        /// folder, then deletes it. Newer attempt folders are left alone. Returns false, with the latest attempt
-        /// untouched where it can be retried, when an older attempt cannot be deleted or the move fails.
+        /// folder, then deletes it. Newer attempt folders are left alone. Returns null, or what went wrong when an
+        /// older attempt cannot be deleted or the move fails; what wasn't moved stays in the latest attempt for a retry.
         /// </summary>
-        private static bool MoveUpAndDeleteAttempts(string studentFolder, string latest)
+        private static string? MoveUpAndDeleteAttempts(string studentFolder, string latest)
         {
             try
             {
@@ -262,18 +265,12 @@ namespace Lab_Feedback_WPF.Services
                 }
 
                 Directory.Delete(latest, recursive: true);
-                return true;
+                return null;
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
+                return ex.Message;
             }
-            catch (UnauthorizedAccessException ex)
-            {
-                Console.Error.WriteLine($"Error keeping the latest attempt: {ex.Message}");
-            }
-
-            return false;
         }
 
         internal static DateTime AttemptDate(string? folderPath)
